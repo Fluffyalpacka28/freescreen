@@ -1,0 +1,3697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>HORIZON DECK VR // Multi-Room Cinema, .GLB Model Uploader & 6DOF Browser</title>
+<style>
+  :root {
+    --bg: #04070e;
+    --surface: rgba(12, 22, 38, 0.92);
+    --primary: #38bdf8;
+    --secondary: #2dd4bf;
+    --amber: #f59e0b;
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+    --border: rgba(56, 189, 248, 0.28);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+    touch-action: none;
+  }
+  #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* 2D Overlay HUD */
+  .hud-top {
+    position: fixed; top: 10px; left: 10px; right: 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--surface); 
+    border: 1px solid var(--border); border-radius: 18px;
+    padding: 8px 14px; z-index: 20;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.65);
+  }
+  .brand h1 { font-size: 14px; font-weight: 800; letter-spacing: 0.08em; color: var(--primary); }
+  .brand p { font-size: 10px; color: var(--text-dim); margin-top: 2px; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+  .dot.online { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+
+  .hud-panel {
+    position: fixed; bottom: 10px; left: 10px; right: 10px;
+    max-width: 820px; margin: 0 auto;
+    background: var(--surface); 
+    border: 1px solid var(--border); border-radius: 22px;
+    padding: 10px 12px; z-index: 20;
+    display: flex; flex-direction: column; gap: 7px;
+    box-shadow: 0 10px 34px rgba(0,0,0,0.75);
+  }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  input[type="text"], select {
+    flex: 1; min-width: 100px;
+    background: rgba(15, 23, 42, 0.9); color: var(--text);
+    border: 1px solid var(--border); border-radius: 12px;
+    padding: 7px 10px; font-size: 11px; outline: none;
+  }
+  .btn {
+    background: rgba(30, 41, 59, 0.9); color: var(--text);
+    border: 1px solid var(--border); border-radius: 12px;
+    padding: 7px 11px; font-size: 11px; font-weight: 700;
+    cursor: pointer; transition: transform 0.1s ease, background 0.15s ease;
+    white-space: nowrap;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn-primary {
+    background: linear-gradient(135deg, #38bdf8, #0284c7);
+    color: #031524; border: none;
+    box-shadow: 0 4px 16px rgba(56, 189, 248, 0.35);
+  }
+  .btn-vr {
+    background: linear-gradient(135deg, #2dd4bf, #0d9488);
+    color: #021a17; border: none; font-size: 11px; padding: 8px 13px;
+    box-shadow: 0 4px 18px rgba(45, 212, 191, 0.4);
+  }
+  .btn-cardboard {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #1c0d02; border: none; font-size: 11px; padding: 8px 13px;
+    box-shadow: 0 4px 18px rgba(245, 158, 11, 0.4);
+  }
+  .btn-upload {
+    background: linear-gradient(135deg, #a855f7, #7e22ce);
+    color: #faf5ff; border: none; font-size: 11px; padding: 8px 12px;
+    box-shadow: 0 4px 16px rgba(168, 85, 247, 0.35);
+  }
+  .room-list {
+    max-height: 68px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .room-item {
+    display: flex; justify-content: space-between; align-items: center;
+    background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(56,189,248,0.18);
+    border-radius: 10px; padding: 5px 10px; font-size: 11px;
+  }
+  .room-item span strong { color: var(--primary); }
+  .hint { font-size: 10px; color: var(--text-dim); line-height: 1.3; }
+
+  /* Floating 2D Model Transform Gizmo Bar (when a .GLB/.GLTF model is loaded) */
+  #model-gizmo-bar {
+    display: none; position: fixed; top: 62px; left: 10px; right: 10px;
+    max-width: 820px; margin: 0 auto;
+    background: rgba(18, 14, 38, 0.94); 
+    border: 1px solid rgba(168, 85, 247, 0.55); border-radius: 16px;
+    padding: 8px 12px; z-index: 25;
+    flex-direction: column; gap: 6px;
+    box-shadow: 0 8px 26px rgba(0,0,0,0.7);
+  }
+  .gizmo-title {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; font-weight: 800; color: #d8b4fe;
+  }
+  .gizmo-grid {
+    display: flex; flex-wrap: wrap; gap: 5px; align-items: center;
+  }
+  .g-btn {
+    background: rgba(46, 28, 82, 0.85); color: #f3e8ff;
+    border: 1px solid rgba(192, 132, 252, 0.35); border-radius: 9px;
+    padding: 5px 8px; font-size: 10px; font-weight: 700; cursor: pointer;
+  }
+  .g-btn:active { transform: scale(0.95); }
+
+  /* Optional Live HTML Iframe Overlay for 2D/Phone Testing */
+  #live-iframe-modal {
+    display: none; position: fixed; top: 64px; left: 12px; right: 12px; bottom: 220px;
+    max-width: 920px; margin: 0 auto;
+    background: #081221; border: 2px solid var(--primary); border-radius: 18px;
+    z-index: 35; flex-direction: column; overflow: hidden;
+    box-shadow: 0 16px 48px rgba(0,0,0,0.85);
+  }
+  .iframe-bar {
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    background: #0f2542; border-bottom: 1px solid var(--border);
+  }
+  #live-iframe { flex: 1; width: 100%; border: none; background: #ffffff; }
+
+  /* Cardboard VR Overlay */
+  #cardboard-hud {
+    display: none; position: fixed; inset: 0; pointer-events: none; z-index: 40;
+  }
+  .cb-divider {
+    position: absolute; top: 0; bottom: 0; left: 50%; width: 2px;
+    background: rgba(56, 189, 248, 0.45); transform: translateX(-50%);
+  }
+  .cb-reticle {
+    position: absolute; top: 50%; width: 10px; height: 10px;
+    border: 2px solid #2dd4bf; border-radius: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 8px rgba(45, 212, 191, 0.9);
+  }
+  .cb-reticle.left { left: 25%; }
+  .cb-reticle.right { left: 75%; }
+  .cb-exit {
+    position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+    pointer-events: auto; background: rgba(15, 23, 42, 0.88);
+    color: #f8fafc; border: 1px solid var(--amber); border-radius: 999px;
+    padding: 7px 16px; font-size: 11px; font-weight: 800; letter-spacing: 0.05em;
+  }
+
+  /* Mobile On-Screen Virtual Move Stick */
+  #mobile-stick-zone {
+    position: fixed; bottom: 215px; left: 16px; width: 88px; height: 88px;
+    border-radius: 50%; background: rgba(15, 23, 42, 0.45);
+    border: 1.5px solid rgba(56, 189, 248, 0.4);
+    z-index: 25; touch-action: none; display: flex; align-items: center; justify-content: center;
+  }
+  #mobile-stick-knob {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(56, 189, 248, 0.75); box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
+    pointer-events: none;
+  }
+  @media (min-width: 900px) {
+    #mobile-stick-zone { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="canvas-container"></div>
+
+<div id="mobile-stick-zone" title="Walk / Strafe">
+  <div id="mobile-stick-knob"></div>
+</div>
+
+<!-- Repositioning & Scale Controls for Uploaded .GLB / .GLTF Models -->
+<div id="model-gizmo-bar">
+  <div class="gizmo-title">
+    <span id="model-name-label">PROP: None Loaded</span>
+    <span id="model-coords-label">Pos (0.0, 0.0, 0.0) • Scale 1.0x</span>
+  </div>
+  <div class="gizmo-grid">
+    <button class="g-btn" onclick="window._cycleModel()">Next Prop</button>
+    <button class="g-btn" onclick="window._moveModel(-0.30, 0, 0)">◀ X-</button>
+    <button class="g-btn" onclick="window._moveModel(0.30, 0, 0)">X+ ▶</button>
+    <button class="g-btn" onclick="window._moveModel(0, 0.25, 0)">▲ Y+</button>
+    <button class="g-btn" onclick="window._moveModel(0, -0.25, 0)">▼ Y-</button>
+    <button class="g-btn" onclick="window._moveModel(0, 0, -0.30)">Fwd Z-</button>
+    <button class="g-btn" onclick="window._moveModel(0, 0, 0.30)">Back Z+</button>
+    <button class="g-btn" onclick="window._rotModel(-Math.PI/8)">↺ Yaw-</button>
+    <button class="g-btn" onclick="window._rotModel(Math.PI/8)">↻ Yaw+</button>
+    <button class="g-btn" onclick="window._tiltModel(Math.PI/12)">Tilt</button>
+    <button class="g-btn" onclick="window._scaleModel(0.8)">Scale -</button>
+    <button class="g-btn" onclick="window._scaleModel(1.25)">Scale +</button>
+    <button class="g-btn" onclick="window._placeModelInFront()">In Front</button>
+    <button class="g-btn" onclick="window._placeModelOnStage()">On Stage</button>
+    <button class="g-btn" onclick="window._snapModelFloor()">Drop to Floor</button>
+    <button class="g-btn" style="border-color:#ef4444;color:#fca5a5;" onclick="window._clearModels()">Remove</button>
+  </div>
+</div>
+
+<div id="live-iframe-modal">
+  <div class="iframe-bar">
+    <input id="inp-iframe-url" type="text" value="https://en.m.wikipedia.org/wiki/Virtual_reality" placeholder="Enter URL...">
+    <button id="btn-iframe-go" class="btn btn-primary">Load</button>
+    <button id="btn-iframe-close" class="btn">Close 2D Frame</button>
+  </div>
+  <iframe id="live-iframe" src="about:blank" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+</div>
+
+<div id="cardboard-hud">
+  <div class="cb-divider"></div>
+  <div class="cb-reticle left"></div>
+  <div class="cb-reticle right"></div>
+  <button id="btn-exit-cb" class="cb-exit">EXIT CARDBOARD VR</button>
+</div>
+
+<div id="xr-dom-overlay">
+<div id="main-hud-top" class="hud-top">
+  <div class="brand">
+    <h1>HORIZON DECK VR</h1>
+    <p id="seat-indicator">Room: Grand Auditorium • Seated: Row C Seat 5 • Free Couples Watch Party</p>
+  </div>
+  <div class="status-pill">
+    <span id="mqtt-dot" class="dot"></span>
+    <span id="mqtt-status">MQTT Connecting...</span>
+  </div>
+</div>
+
+<div id="main-hud-panel" class="hud-panel">
+  <div class="row">
+    <input id="inp-nick" type="text" value="GalaxyViewer" placeholder="Display Name" maxlength="18">
+    <input id="inp-room" type="text" value="Grand IMAX Theater" placeholder="Room Name" maxlength="24">
+    <select id="sel-theme" title="Switch Theater Room Environment">
+      <option value="grand">1. Grand IMAX Palace (88 Seats)</option>
+      <option value="scifi">2. Orbital Starship Deck</option>
+      <option value="drivein">3. Sunset Retro Drive-In</option>
+      <option value="lounge">4. Night Skyline Penthouse</option>
+      <option value="ghibli">5. Floating Sky-Island Garden</option>
+      <option value="cyber">6. Neo-Tokyo Neon Rooftop</option>
+      <option value="egypt">7. Pharaoh's Torchlit Temple</option>
+      <option value="undersea">8. Abyssal Ocean Glass Dome</option>
+      <option value="camp">9. Aurora Alpine Campfire</option>
+    </select>
+    <button id="btn-host" class="btn btn-primary">Host Room</button>
+  </div>
+
+  <div class="row">
+    <button id="btn-enter-vr" class="btn btn-vr">QUEST 3S 6DOF VR</button>
+    <button id="btn-cardboard" class="btn btn-cardboard">CARDBOARD VR</button>
+    <button id="btn-upload-glb" class="btn btn-upload">⬆ Upload .GLB</button>
+    <input id="inp-glb-file" type="file" accept=".glb,.gltf" style="display:none;">
+    <button id="btn-next-seat" class="btn">Next Seat</button>
+    <button id="btn-sit-host" class="btn" title="Sit right next to the room host">Sit by Host</button>
+    <button id="btn-toggle-deck" class="btn">Deck: ON</button>
+    <button id="btn-house-lights" class="btn">Lights: DIM</button>
+  </div>
+
+  <div class="row">
+    <select id="sel-broker">
+      <option value="wss://broker.emqx.io:8084/mqtt">Broker: EMQX Public WSS (8084)</option>
+      <option value="wss://broker.hivemq.com:8884/mqtt">Broker: HiveMQ Public WSS (8884)</option>
+      <option value="wss://test.mosquitto.org:8081/mqtt">Broker: Mosquitto Public WSS (8081)</option>
+    </select>
+    <button id="btn-reconnect" class="btn">Switch Broker</button>
+    <button id="btn-gyro" class="btn">Gyro: OFF</button>
+    <button id="btn-live-frame" class="btn">2D Web</button>
+    <button id="btn-passthrough" class="btn">Passthrough: OFF</button>
+  </div>
+
+  <div id="room-list" class="room-list">
+    <div class="room-item"><span>Scanning public MQTT lobby for active rooms...</span></div>
+  </div>
+
+  <div class="row">
+    <input id="inp-movie-url" type="text" value="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4" placeholder="Paste direct .mp4 / .webm movie link...">
+    <button id="btn-load-movie" class="btn btn-primary">▶ Load Movie</button>
+    <button id="btn-sync-toggle" class="btn">⏯ Sync Play/Pause</button>
+    <button id="btn-pick-video" class="btn">📁 Local Video</button>
+    <button id="btn-webrtc-cast" class="btn" style="background:linear-gradient(135deg,#10b981,#059669);color:#021c13;border:none;">📡 Cast Screen/Feed</button>
+    <input id="inp-local-video" type="file" accept="video/*" style="display:none;">
+  </div>
+  <div class="row" style="gap:8px;">
+    <span id="movie-time-label" style="font-size:10px;font-family:monospace;color:#38bdf8;min-width:84px;">00:00 / 00:00</span>
+    <input id="movie-seek-slider" type="range" min="0" max="1000" value="0" style="flex:1;accent-color:#38bdf8;height:6px;">
+  </div>
+
+  <div class="hint">
+    <strong>Watch Together Free:</strong> Both join the same room name on MQTT, pick a seat in any of the 9 theaters, and load a movie link or local video file. For YouTube/Tubi, tap any app tile on the browser home screen to launch it in a tab or <strong>2D Web</strong> frame while staying in the room.
+  </div>
+</div>
+</div>
+
+<video id="cinema-video" crossorigin="anonymous" playsinline loop style="display:none;"></video>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js" async></script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// ============================================================================
+// 1. RENDERER, SCENE, STEREO CARDBOARD CAMERA & 6DOF PLAYER RIG
+// ============================================================================
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x03050a);
+scene.fog = new THREE.FogExp2(0x040710, 0.011);
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'default' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+container.appendChild(renderer.domElement);
+
+const playerRig = new THREE.Group();
+scene.add(playerRig);
+
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.08, 220);
+camera.position.set(0, 1.18, 0);
+playerRig.add(camera);
+
+const stereoCamera = new THREE.StereoCamera();
+stereoCamera.eyeSep = 0.064;
+
+const orbitControls = new OrbitControls(camera, renderer.domElement);
+orbitControls.target.set(0, 5.4, -12.5);
+orbitControls.enableDamping = true;
+
+// ============================================================================
+// 2. PROCEDURAL TEXTURES FOR MULTIPLE THEATER ROOM VARIATIONS
+// ============================================================================
+function createCarpetTexture(bgHex = '#140b18', lineHex = 'rgba(180, 83, 9, 0.24)', dotHex = 'rgba(245, 158, 11, 0.18)') {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = lineHex;
+  ctx.lineWidth = 3;
+  for (let i = -256; i < 512; i += 32) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + 256, 256); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(i, 256); ctx.lineTo(i + 256, 0); ctx.stroke();
+  }
+  ctx.fillStyle = dotHex;
+  for (let x = 16; x < 256; x += 32) {
+    for (let y = 16; y < 256; y += 32) {
+      ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(18, 22);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createVelvetCurtainTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d');
+  for (let x = 0; x < 512; x++) {
+    const wave = 0.5 + 0.5 * Math.sin((x / 512) * Math.PI * 28);
+    const r = Math.floor(46 + wave * 82);
+    const g = Math.floor(6 + wave * 14);
+    const b = Math.floor(14 + wave * 24);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(x, 0, 1, 256);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createAcousticWallTexture(base = '#0e131f', border = '#1b2438', inner = '#131a2b') {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, 248, 248);
+  ctx.fillStyle = inner;
+  ctx.fillRect(16, 16, 224, 224);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 5);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createStarfieldSkyTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, '#010308');
+  grad.addColorStop(0.6, '#050d1e');
+  grad.addColorStop(1, '#0c1d3a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  let s = 777;
+  const rand = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  for (let i = 0; i < 900; i++) {
+    const x = rand() * 1024;
+    const y = rand() * 440;
+    const r = rand() > 0.85 ? 1.8 : 1.0;
+    ctx.fillStyle = `rgba(224, 242, 254, ${0.35 + rand() * 0.65})`;
+    ctx.fillRect(x, y, r, r);
+  }
+  // Glowing Nebula / Planet Horizon
+  const pGrad = ctx.createRadialGradient(780, 220, 12, 780, 220, 95);
+  pGrad.addColorStop(0, '#38bdf8');
+  pGrad.addColorStop(0.45, '#0284c7');
+  pGrad.addColorStop(0.75, 'rgba(56, 189, 248, 0.25)');
+  pGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = pGrad;
+  ctx.beginPath();
+  ctx.arc(780, 220, 95, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSunsetSkyTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, '#09071a');
+  grad.addColorStop(0.42, '#2d153d');
+  grad.addColorStop(0.72, '#9a3412');
+  grad.addColorStop(0.92, '#f59e0b');
+  grad.addColorStop(1, '#1c1917');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Retro Synthwave / Drive-In Horizon Sun
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath();
+  ctx.arc(512, 370, 68, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// ============================================================================
+// 3. MULTI-ROOM THEATER BUILDER (9 Bespoke Architectural Theater Worlds + Clickable Seats)
+// ============================================================================
+const theaterEnv = new THREE.Group();
+theaterEnv.name = 'Theater_Environment_Root';
+scene.add(theaterEnv);
+
+const seatMeshes = [];
+const allSeatSpots = [];
+const placementSurfaces = [];
+const animatedEnvProps = []; // Dynamic per-frame animations (torches, jellyfish, campfire, aurora)
+let currentSeatObj = null;
+let currentTheme = 'grand';
+
+const matCurtain    = new THREE.MeshStandardMaterial({ map: createVelvetCurtainTexture(), roughness: 0.85, metalness: 0.05 });
+const matWoodTrim   = new THREE.MeshStandardMaterial({ color: 0x2c1810, roughness: 0.45, metalness: 0.15 });
+const matBrass      = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.30, metalness: 0.80 });
+const matSeatTrim   = new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.55, metalness: 0.25 });
+const matAisleLED   = new THREE.MeshStandardMaterial({ color: 0xffedd5, emissive: 0xf59e0b, emissiveIntensity: 2.2 });
+const matSconceGlow = new THREE.MeshStandardMaterial({ color: 0xffedd5, emissive: 0xfb923c, emissiveIntensity: 1.8 });
+const matExitSign   = new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 2.4 });
+const matCyanNeon   = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 2.2 });
+const matMagentaNeon= new THREE.MeshStandardMaterial({ color: 0xfce7f3, emissive: 0xec4899, emissiveIntensity: 2.2 });
+
+function createSkyTexture(stops, drawExtra) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  stops.forEach(([pos, col]) => grad.addColorStop(pos, col));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 512);
+  if (drawExtra) drawExtra(ctx);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createGrassTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1b4332';
+  ctx.fillRect(0, 0, 256, 256);
+  let s = 313;
+  const rand = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  for (let i = 0; i < 3500; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(64, 145, 108, 0.35)' : 'rgba(8, 28, 21, 0.35)';
+    ctx.fillRect(rand() * 256, rand() * 256, 3, 6);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(16, 16);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSandstoneTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#926c3b';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = 'rgba(69, 45, 18, 0.55)';
+  ctx.lineWidth = 3;
+  for (let y = 0; y < 256; y += 32) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+    const off = (y / 32) % 2 === 0 ? 0 : 32;
+    for (let x = off; x < 256; x += 64) {
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 32); ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 6);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSkyscraperWindowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#070b14';
+  ctx.fillRect(0, 0, 128, 256);
+  let s = 419;
+  const rand = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  for (let y = 8; y < 248; y += 14) {
+    for (let x = 8; x < 120; x += 14) {
+      const r = rand();
+      ctx.fillStyle = r > 0.45 ? (r > 0.82 ? '#38bdf8' : '#fde68a') : '#111827';
+      ctx.fillRect(x, y, 8, 8);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 4);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createNeonSignTexture(bg, border, line1, line2) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 512);
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(10, 10, 236, 492);
+  ctx.fillStyle = border;
+  ctx.font = 'bold 42px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(line1, 128, 190);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 28px monospace';
+  ctx.fillText(line2, 128, 310);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function clearTheaterRoom() {
+  while (theaterEnv.children.length > 0) {
+    theaterEnv.remove(theaterEnv.children[0]);
+  }
+  seatMeshes.length = 0;
+  allSeatSpots.length = 0;
+  placementSurfaces.length = 0;
+  animatedEnvProps.length = 0;
+  currentSeatObj = null;
+}
+
+const seatMatCache = new Map();
+function getSeatMaterial(hex) {
+  if (!seatMatCache.has(hex)) {
+    seatMatCache.set(hex, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72, metalness: 0.05 }));
+  }
+  return seatMatCache.get(hex);
+}
+
+const sharedSeatGeos = {
+  ped:      new THREE.BoxGeometry(0.48, 0.24, 0.46),
+  cushion:  new THREE.BoxGeometry(0.68, 0.18, 0.64),
+  backrest: new THREE.BoxGeometry(0.66, 0.84, 0.18),
+  headrest: new THREE.BoxGeometry(0.44, 0.22, 0.14),
+  arm:      new THREE.BoxGeometry(0.11, 0.28, 0.66),
+  cup:      new THREE.CylinderGeometry(0.042, 0.038, 0.05, 8),
+  ring:     new THREE.RingGeometry(0.12, 0.16, 16)
+};
+const sharedRingIdleMat   = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.45 });
+const sharedRingActiveMat = new THREE.MeshBasicMaterial({ color: 0x2dd4bf, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+
+function buildInteractiveCinemaSeat(parent, rowLabel, seatNum, x, y, z, yawAngle = 0, seatColorHex = 0x5c111b, isLoungeSofa = false) {
+  const sGroup = new THREE.Group();
+  sGroup.position.set(x, y, z);
+  sGroup.rotation.y = yawAngle;
+
+  const matUpholstery = getSeatMaterial(seatColorHex);
+  const wScale = isLoungeSofa ? 1.35 : 1.0;
+
+  // 1. Clickable seat cushion + base
+  const cushion = new THREE.Mesh(sharedSeatGeos.cushion, matUpholstery);
+  cushion.scale.set(wScale, 1.5, 1.0);
+  cushion.position.set(0, 0.24, -0.04);
+  sGroup.add(cushion);
+
+  // 2. Reclined backrest (hidden when player sits in this seat)
+  const backrest = new THREE.Mesh(sharedSeatGeos.backrest, matUpholstery);
+  backrest.scale.set(wScale, 1.12, 1.0);
+  backrest.position.set(0, 0.80, 0.25);
+  backrest.rotation.x = -0.18;
+  sGroup.add(backrest);
+
+  // 3. Seat selection indicator ring
+  const markerRing = new THREE.Mesh(sharedSeatGeos.ring, sharedRingIdleMat);
+  markerRing.rotation.x = -Math.PI / 2;
+  markerRing.position.set(0, 0.39, -0.06);
+  sGroup.add(markerRing);
+
+  const seatData = {
+    id: `${rowLabel}${seatNum}`,
+    label: `Row ${rowLabel} • Seat ${seatNum}`,
+    x, y, z, yaw: yawAngle,
+    group: sGroup, cushion, backrest, markerRing
+  };
+
+  cushion.userData.seat = seatData;
+  backrest.userData.seat = seatData;
+  seatMeshes.push(cushion, backrest);
+  allSeatSpots.push(seatData);
+
+  parent.add(sGroup);
+  return seatData;
+}
+
+function sitInSeat(seatData) {
+  if (!seatData) return;
+  if (currentSeatObj) {
+    currentSeatObj.backrest.visible = true;
+    currentSeatObj.markerRing.material = sharedRingIdleMat;
+  }
+
+  currentSeatObj = seatData;
+  seatData.backrest.visible = false;
+  seatData.markerRing.material = sharedRingActiveMat;
+
+  playerRig.position.set(seatData.x, seatData.y + 0.12, seatData.z - 0.04);
+  playerRig.rotation.set(0, seatData.yaw, 0);
+
+  orbitControls.target.set(0, 5.4, -12.5);
+  orbitControls.update();
+
+  const themeLabel = document.getElementById('sel-theme').selectedOptions[0].text.replace(/^\d+\.\s*/, '');
+  document.getElementById('seat-indicator').textContent = `${themeLabel} • ${seatData.label}`;
+  document.getElementById('btn-next-seat').textContent = `Seat: ${seatData.id}`;
+}
+
+function buildTheaterTheme(themeKey) {
+  currentTheme = themeKey;
+  clearTheaterRoom();
+  let defaultSeat = null;
+
+  if (themeKey === 'grand') {
+    // 1. GRAND IMAX PALACE (88 Velvet Seats, Velvet Ropes, Subwoofers, Concession Bar, Balcony, Cove Lighting)
+    scene.background = new THREE.Color(0x03050a);
+    scene.fog = new THREE.FogExp2(0x040710, 0.011);
+
+    const matCarpet = new THREE.MeshStandardMaterial({ map: createCarpetTexture(), roughness: 0.92 });
+    const matWall   = new THREE.MeshStandardMaterial({ map: createAcousticWallTexture(), roughness: 0.78 });
+    const matCeil   = new THREE.MeshStandardMaterial({ color: 0x070a12, roughness: 0.82 });
+    const matRope   = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.6 });
+
+    const mainFloor = new THREE.Mesh(new THREE.PlaneGeometry(28, 36), matCarpet);
+    mainFloor.rotation.x = -Math.PI / 2;
+    mainFloor.position.set(0, 0, 2.5);
+    theaterEnv.add(mainFloor);
+    placementSurfaces.push(mainFloor);
+
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(28, 36), matCeil);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(0, 13.5, 2.5);
+    theaterEnv.add(ceiling);
+
+    [-8.5, -2.8, 2.8, 8.5].forEach((xBeam) => {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.55, 35.5), matWall);
+      beam.position.set(xBeam, 13.2, 2.5);
+      theaterEnv.add(beam);
+    });
+    [-9, -3, 3, 9, 15].forEach((zBeam) => {
+      const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(27.8, 0.55, 0.65), matWall);
+      crossBeam.position.set(0, 13.2, zBeam);
+      theaterEnv.add(crossBeam);
+      const coveStrip = new THREE.Mesh(new THREE.BoxGeometry(25.0, 0.06, 0.10), matSconceGlow);
+      coveStrip.position.set(0, 12.9, zBeam + 0.35);
+      theaterEnv.add(coveStrip);
+    });
+
+    [-14, 14].forEach((xWall) => {
+      const sideWall = new THREE.Mesh(new THREE.PlaneGeometry(36, 13.6), matWall);
+      sideWall.rotation.y = xWall < 0 ? Math.PI / 2 : -Math.PI / 2;
+      sideWall.position.set(xWall, 6.75, 2.5);
+      theaterEnv.add(sideWall);
+
+      [-10, -5, 0, 5, 10, 15].forEach((zPil) => {
+        const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.45, 13.2, 0.85), matWoodTrim);
+        pilaster.position.set(xWall + (xWall < 0 ? 0.22 : -0.22), 6.6, zPil);
+        theaterEnv.add(pilaster);
+        const sconceBase = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.65, 0.28), matBrass);
+        sconceBase.position.set(xWall + (xWall < 0 ? 0.48 : -0.48), 5.2, zPil);
+        theaterEnv.add(sconceBase);
+        const sconceShade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.09, 0.42, 10), matSconceGlow);
+        sconceShade.position.set(xWall + (xWall < 0 ? 0.52 : -0.52), 5.55, zPil);
+        theaterEnv.add(sconceShade);
+      });
+    });
+
+    const rearWall = new THREE.Mesh(new THREE.PlaneGeometry(28, 13.6), matWall);
+    rearWall.rotation.y = Math.PI;
+    rearWall.position.set(0, 6.75, 20.2);
+    theaterEnv.add(rearWall);
+
+    // Rear Lobby Concession Counter & Glowing Menu Board
+    const barCounter = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.15, 1.4), matWoodTrim);
+    barCounter.position.set(0, 0.58, 18.2);
+    theaterEnv.add(barCounter);
+    const barNeon = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.06, 0.08), matAisleLED);
+    barNeon.position.set(0, 1.12, 17.48);
+    theaterEnv.add(barNeon);
+
+    // Upper Balcony Mezzanine & Brass Rail
+    const balconyFloor = new THREE.Mesh(new THREE.BoxGeometry(27.6, 0.55, 7.4), matCarpet);
+    balconyFloor.position.set(0, 4.35, 16.4);
+    theaterEnv.add(balconyFloor);
+    const balconyRailing = new THREE.Mesh(new THREE.BoxGeometry(27.6, 0.95, 0.24), matWoodTrim);
+    balconyRailing.position.set(0, 5.05, 12.8);
+    theaterEnv.add(balconyRailing);
+    const balconyBrass = new THREE.Mesh(new THREE.BoxGeometry(27.6, 0.08, 0.28), matBrass);
+    balconyBrass.position.set(0, 5.54, 12.8);
+    theaterEnv.add(balconyBrass);
+
+    // Proscenium Stage, Dual Subwoofer Line-Arrays & Brass Stanchion Ropes
+    const stagePlatform = new THREE.Mesh(new THREE.BoxGeometry(27.4, 1.1, 4.2), matWoodTrim);
+    stagePlatform.position.set(0, 0.55, -13.2);
+    theaterEnv.add(stagePlatform);
+    placementSurfaces.push(stagePlatform);
+
+    [-10.2, 10.2].forEach((xSub) => {
+      const subTower = new THREE.Mesh(new THREE.BoxGeometry(1.4, 4.6, 1.3), matSeatTrim);
+      subTower.position.set(xSub, 3.4, -11.8);
+      theaterEnv.add(subTower);
+    });
+
+    // Brass Stanchions with Velvet Ropes along Front Stage Apron
+    [-6, -2, 2, 6].forEach((xSt) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.14, 0.95, 8), matBrass);
+      post.position.set(xSt, 0.48, -9.8);
+      theaterEnv.add(post);
+    });
+    const velvetRope = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 12.0, 8), matRope);
+    velvetRope.rotation.z = Math.PI / 2;
+    velvetRope.position.set(0, 0.82, -9.8);
+    theaterEnv.add(velvetRope);
+
+    [-11.4, 11.4].forEach((xCurt) => {
+      const curtain = new THREE.Mesh(new THREE.BoxGeometry(4.8, 11.2, 0.65), matCurtain);
+      curtain.position.set(xCurt, 6.6, -12.4);
+      curtain.rotation.y = xCurt < 0 ? 0.14 : -0.14;
+      theaterEnv.add(curtain);
+    });
+
+    const topValance = new THREE.Mesh(new THREE.BoxGeometry(27.4, 1.65, 0.75), matCurtain);
+    topValance.position.set(0, 12.1, -12.3);
+    theaterEnv.add(topValance);
+
+    [-12.2, 12.2].forEach((xExit) => {
+      const exitBox = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.28, 0.14), matExitSign);
+      exitBox.position.set(xExit, 3.1, -11.15);
+      theaterEnv.add(exitBox);
+    });
+
+    const mainRows = [
+      { label: 'A', z: -5.2, y: 0.00 }, { label: 'B', z: -2.6, y: 0.34 },
+      { label: 'C', z:  0.0, y: 0.68 }, { label: 'D', z:  2.6, y: 1.02 },
+      { label: 'E', z:  5.2, y: 1.36 }, { label: 'F', z:  7.8, y: 1.70 },
+      { label: 'G', z: 10.4, y: 2.04 }
+    ];
+    mainRows.forEach((row) => {
+      if (row.y > 0) {
+        [-6.2, 6.2].forEach((xBank) => {
+          const riser = new THREE.Mesh(new THREE.BoxGeometry(9.8, row.y, 2.5), matCarpet);
+          riser.position.set(xBank, row.y * 0.5, row.z);
+          theaterEnv.add(riser);
+          const stepEdge = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.03, 0.05), matAisleLED);
+          stepEdge.position.set(xBank, row.y, row.z - 1.24);
+          theaterEnv.add(stepEdge);
+        });
+        const centerStep = new THREE.Mesh(new THREE.BoxGeometry(2.6, row.y, 2.5), matCarpet);
+        centerStep.position.set(0, row.y * 0.5, row.z);
+        theaterEnv.add(centerStep);
+        placementSurfaces.push(centerStep);
+      }
+      for (let i = 0; i < 5; i++) {
+        const xOffset = 1.85 + i * 0.94;
+        const lSeat = buildInteractiveCinemaSeat(theaterEnv, row.label, 5 - i, -xOffset, row.y, row.z, -0.06 * (i + 1), 0x5c111b);
+        buildInteractiveCinemaSeat(theaterEnv, row.label, 6 + i, xOffset, row.y, row.z, 0.06 * (i + 1), 0x5c111b);
+        if (row.label === 'C' && i === 0) defaultSeat = lSeat;
+      }
+    });
+
+    [{ label: 'H', z: 14.2, y: 4.62 }, { label: 'J', z: 16.8, y: 5.02 }].forEach((bRow) => {
+      const bRiser = new THREE.Mesh(new THREE.BoxGeometry(16.0, bRow.y - 4.35, 2.4), matCarpet);
+      bRiser.position.set(0, 4.35 + (bRow.y - 4.35) * 0.5, bRow.z);
+      theaterEnv.add(bRiser);
+      for (let s = 1; s <= 9; s++) {
+        const xPos = (s - 5) * 0.96;
+        buildInteractiveCinemaSeat(theaterEnv, bRow.label, s, xPos, bRow.y, bRow.z, -xPos * 0.03, 0x5c111b);
+      }
+    });
+
+  } else if (themeKey === 'scifi') {
+    // 2. ORBITAL STARSHIP OBSERVATION DECK (Hologram Star-Table, Cryo Pods, Drifting Asteroids)
+    scene.background = new THREE.Color(0x01040a);
+    scene.fog = new THREE.FogExp2(0x020814, 0.008);
+
+    const skyTex = createStarfieldSkyTexture();
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(85, 20, 12), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide }));
+    theaterEnv.add(skyDome);
+
+    const deckMat = new THREE.MeshStandardMaterial({ map: createAcousticWallTexture('#091322', '#1e3a5f', '#0d1b30'), roughness: 0.35, metalness: 0.72 });
+    const hullFloor = new THREE.Mesh(new THREE.BoxGeometry(26, 0.4, 34), deckMat);
+    hullFloor.position.set(0, -0.2, 2.5);
+    theaterEnv.add(hullFloor);
+    placementSurfaces.push(hullFloor);
+
+    // Central Holographic Star-Map Pedestal in Front of Row 1
+    const holoBase = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 0.55, 16), deckMat);
+    holoBase.position.set(0, 0.28, -7.2);
+    theaterEnv.add(holoBase);
+    placementSurfaces.push(holoBase);
+
+    const holoGlobe = new THREE.Mesh(new THREE.IcosahedronGeometry(0.65, 1), new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true }));
+    holoGlobe.position.set(0, 1.35, -7.2);
+    theaterEnv.add(holoGlobe);
+    animatedEnvProps.push({ mesh: holoGlobe, type: 'spin', speed: 0.6 });
+
+    // Drifting Asteroids outside the Observation Dome
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 });
+    for (let a = 0; a < 14; a++) {
+      const ang = (a / 14) * Math.PI * 2;
+      const dist = 24 + (a % 4) * 6;
+      const ast = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9 + (a % 3) * 0.6, 0), rockMat);
+      ast.position.set(Math.cos(ang) * dist, 4 + (a % 5) * 3, Math.sin(ang) * dist);
+      theaterEnv.add(ast);
+      animatedEnvProps.push({ mesh: ast, type: 'bob', baseY: ast.position.y, phase: a });
+    }
+
+    for (let zRib = -10; zRib <= 16; zRib += 4.2) {
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(13.2, 0.24, 8, 28, Math.PI), deckMat);
+      arch.position.set(0, 0, zRib);
+      theaterEnv.add(arch);
+      const neonArc = new THREE.Mesh(new THREE.TorusGeometry(12.9, 0.04, 6, 28, Math.PI), matCyanNeon);
+      neonArc.position.set(0, 0, zRib + 0.15);
+      theaterEnv.add(neonArc);
+    }
+
+    [-10.2, 10.2].forEach((xPyl) => {
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.8, 11.0, 1.2), deckMat);
+      pylon.position.set(xPyl, 5.5, -12.2);
+      theaterEnv.add(pylon);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 10.6, 1.26), matCyanNeon);
+      strip.position.set(xPyl, 5.5, -12.2);
+      theaterEnv.add(strip);
+    });
+
+    const rows = [
+      { label: 'S1', z: -4.2, y: 0.00 }, { label: 'S2', z: -1.4, y: 0.38 },
+      { label: 'S3', z:  1.4, y: 0.76 }, { label: 'S4', z:  4.2, y: 1.14 }
+    ];
+    rows.forEach((row) => {
+      if (row.y > 0) {
+        const tier = new THREE.Mesh(new THREE.BoxGeometry(16.0, row.y, 2.6), deckMat);
+        tier.position.set(0, row.y * 0.5, row.z);
+        theaterEnv.add(tier);
+        placementSurfaces.push(tier);
+      }
+      for (let i = 0; i < 4; i++) {
+        const xOff = 1.6 + i * 1.1;
+        const lSeat = buildInteractiveCinemaSeat(theaterEnv, row.label, 4 - i, -xOff, row.y, row.z, -0.05 * (i + 1), 0x0f2942);
+        buildInteractiveCinemaSeat(theaterEnv, row.label, 5 + i, xOff, row.y, row.z, 0.05 * (i + 1), 0x0f2942);
+        if (row.label === 'S2' && i === 0) defaultSeat = lSeat;
+      }
+    });
+
+  } else if (themeKey === 'drivein') {
+    // 3. SUNSET RETRO DRIVE-IN (Snack Bar Diner, String Lights, Parked Classic Cars, Speaker Poles)
+    scene.background = new THREE.Color(0x1a0c24);
+    scene.fog = new THREE.FogExp2(0x1e1028, 0.007);
+
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 20, 12), new THREE.MeshBasicMaterial({ map: createSunsetSkyTexture(), side: THREE.BackSide }));
+    theaterEnv.add(sky);
+
+    const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(54, 56), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.90 }));
+    asphalt.rotation.x = -Math.PI / 2;
+    asphalt.position.set(0, 0, 2);
+    theaterEnv.add(asphalt);
+    placementSurfaces.push(asphalt);
+
+    // Retro Neon Snack Bar & Diner Building at Rear of Drive-In Lot
+    const diner = new THREE.Mesh(new THREE.BoxGeometry(14.0, 4.2, 4.5), new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.6 }));
+    diner.position.set(0, 2.1, 14.5);
+    theaterEnv.add(diner);
+    const dinerNeon = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.25, 0.15), matMagentaNeon);
+    dinerNeon.position.set(0, 3.8, 12.2);
+    theaterEnv.add(dinerNeon);
+
+    // String Light Poles & Overhead Bulbs
+    [-12, 12].forEach((xPole) => {
+      for (let zP = -6; zP <= 8; zP += 7) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 6.2, 8), matSeatTrim);
+        pole.position.set(xPole, 3.1, zP);
+        theaterEnv.add(pole);
+      }
+    });
+    for (let zLine = -6; zLine <= 8; zLine += 7) {
+      for (let bx = -10; bx <= 10; bx += 2.5) {
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), matSconceGlow);
+        bulb.position.set(bx, 5.8 - Math.cos((bx / 12) * Math.PI * 0.5) * 0.6, zLine);
+        theaterEnv.add(bulb);
+      }
+    }
+
+    [-10.4, 10.4].forEach((xLeg) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.9, 12.2, 1.4), matSeatTrim);
+      leg.position.set(xLeg, 6.1, -12.6);
+      theaterEnv.add(leg);
+    });
+    const marquee = new THREE.Mesh(new THREE.BoxGeometry(22.0, 1.1, 1.5), matSeatTrim);
+    marquee.position.set(0, 11.4, -12.6);
+    theaterEnv.add(marquee);
+    const marqueeNeon = new THREE.Mesh(new THREE.BoxGeometry(21.4, 0.14, 1.56), matAisleLED);
+    marqueeNeon.position.set(0, 11.4, -12.6);
+    theaterEnv.add(marqueeNeon);
+
+    [
+      { x: -9.8, z: -2.5, col: 0xdc2626 }, { x: 9.8, z: -2.5, col: 0x0284c7 },
+      { x: -10.5, z: 3.5, col: 0xd97706 }, { x: 10.5, z: 3.5, col: 0x059669 }
+    ].forEach((cInfo) => {
+      const car = new THREE.Group();
+      car.position.set(cInfo.x, 0, cInfo.z);
+      car.rotation.y = cInfo.x < 0 ? -0.22 : 0.22;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.65, 4.3), new THREE.MeshStandardMaterial({ color: cInfo.col, roughness: 0.3, metalness: 0.6 }));
+      body.position.y = 0.55;
+      car.add(body);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.52, 2.1), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 }));
+      cabin.position.set(0, 1.1, -0.2);
+      car.add(cabin);
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.14, 0.08), matAisleLED);
+      hl.position.set(0, 0.55, -2.16);
+      car.add(hl);
+      theaterEnv.add(car);
+    });
+
+    const rows = [
+      { label: 'D1', z: -4.0 }, { label: 'D2', z: -0.8 },
+      { label: 'D3', z:  2.4 }, { label: 'D4', z:  5.6 }
+    ];
+    rows.forEach((row) => {
+      for (let i = 0; i < 4; i++) {
+        const xOff = 1.9 + i * 1.45;
+        const lSeat = buildInteractiveCinemaSeat(theaterEnv, row.label, 4 - i, -xOff, 0, row.z, -0.06 * (i + 1), 0x7c2d12, true);
+        buildInteractiveCinemaSeat(theaterEnv, row.label, 5 + i, xOff, 0, row.z, 0.06 * (i + 1), 0x7c2d12, true);
+        if (row.label === 'D2' && i === 0) defaultSeat = lSeat;
+      }
+    });
+
+  } else if (themeKey === 'lounge') {
+    // 4. NIGHT SKYLINE PENTHOUSE (Lit Skyscraper Windows, Cocktail Bar, Potted Palms, Glass Balcony)
+    scene.background = new THREE.Color(0x050814);
+    scene.fog = new THREE.FogExp2(0x050814, 0.009);
+
+    const winTex = createSkyscraperWindowTexture();
+    const bldgMat = new THREE.MeshStandardMaterial({ map: winTex, emissiveMap: winTex, emissive: 0xffffff, emissiveIntensity: 0.65, roughness: 0.4 });
+    for (let b = 0; b < 28; b++) {
+      const ang = (b / 28) * Math.PI * 2;
+      const dist = 28 + (b % 4) * 7;
+      const h = 18 + (b % 5) * 7;
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(4.8, h, 4.8), bldgMat);
+      tower.position.set(Math.cos(ang) * dist, h * 0.5 - 6, Math.sin(ang) * dist);
+      theaterEnv.add(tower);
+
+      const beacon = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.18, 4.9), b % 2 === 0 ? matCyanNeon : matAisleLED);
+      beacon.position.set(Math.cos(ang) * dist, h - 6.2, Math.sin(ang) * dist);
+      theaterEnv.add(beacon);
+    }
+
+    const woodFloor = new THREE.Mesh(new THREE.PlaneGeometry(20, 22), new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.42 }));
+    woodFloor.rotation.x = -Math.PI / 2;
+    theaterEnv.add(woodFloor);
+    placementSurfaces.push(woodFloor);
+
+    // Penthouse Perimeter Brass & Glass Railings
+    [-9.8, 9.8].forEach((xr) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0, 21.6), matBrass);
+      rail.position.set(xr, 0.5, 0);
+      theaterEnv.add(rail);
+    });
+
+    // Potted Indoor Palms in Corners
+    const potMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.7 });
+    [[-8.5, -7.5], [8.5, -7.5], [-8.5, 6.5], [8.5, 6.5]].forEach(([px, pz]) => {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 0.8, 10), potMat);
+      pot.position.set(px, 0.4, pz);
+      theaterEnv.add(pot);
+      const fronds = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.2, 8), leafMat);
+      fronds.position.set(px, 1.8, pz);
+      theaterEnv.add(fronds);
+    });
+
+    const areaRug = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.03, 11.0), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.95 }));
+    areaRug.position.set(0, 0.015, -1.0);
+    theaterEnv.add(areaRug);
+    placementSurfaces.push(areaRug);
+
+    const coffeeTable = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.36, 1.5), matWoodTrim);
+    coffeeTable.position.set(0, 0.18, -5.2);
+    theaterEnv.add(coffeeTable);
+    placementSurfaces.push(coffeeTable);
+
+    const rows = [{ label: 'L1', z: -2.4, y: 0.00 }, { label: 'L2', z: 1.2, y: 0.36 }];
+    rows.forEach((row) => {
+      if (row.y > 0) {
+        const riser = new THREE.Mesh(new THREE.BoxGeometry(12.0, row.y, 2.6), matWoodTrim);
+        riser.position.set(0, row.y * 0.5, row.z);
+        theaterEnv.add(riser);
+      }
+      for (let s = 1; s <= 6; s++) {
+        const xPos = (s - 3.5) * 1.15;
+        const seat = buildInteractiveCinemaSeat(theaterEnv, row.label, s, xPos, row.y, row.z, -xPos * 0.03, 0x1e3a5f, true);
+        if (row.label === 'L1' && s === 3) defaultSeat = seat;
+      }
+    });
+
+  } else if (themeKey === 'ghibli') {
+    // 5. FLOATING SKY-ISLAND GARDEN (Sakura Blossom Trees, Torii Gate, Stepping Stones, Cloud Puffs)
+    scene.background = new THREE.Color(0x0c243c);
+    scene.fog = new THREE.FogExp2(0x13385c, 0.008);
+
+    const skyTex = createSkyTexture([
+      [0.0, '#091e36'], [0.45, '#1d5b8c'], [0.75, '#7dd3fc'], [0.92, '#fde68a'], [1.0, '#bae6fd']
+    ]);
+    theaterEnv.add(new THREE.Mesh(new THREE.SphereGeometry(90, 20, 12), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })));
+
+    const islandTop = new THREE.Mesh(new THREE.CylinderGeometry(16.5, 15.5, 1.2, 28), new THREE.MeshStandardMaterial({ map: createGrassTexture(), roughness: 0.9 }));
+    islandTop.position.set(0, -0.6, 0);
+    theaterEnv.add(islandTop);
+    placementSurfaces.push(islandTop);
+
+    const islandRock = new THREE.Mesh(new THREE.ConeGeometry(15.5, 14.0, 20), new THREE.MeshStandardMaterial({ color: 0x3f3a36, roughness: 0.95 }));
+    islandRock.rotation.x = Math.PI;
+    islandRock.position.set(0, -8.2, 0);
+    theaterEnv.add(islandRock);
+
+    // Crimson Torii Gate at the Rear Garden Path
+    const toriiMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.45 });
+    [-2.4, 2.4].forEach((tx) => {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 5.2, 10), toriiMat);
+      col.position.set(tx, 2.6, 9.5);
+      theaterEnv.add(col);
+    });
+    const kasagi = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.35, 0.55), toriiMat);
+    kasagi.position.set(0, 5.2, 9.5);
+    theaterEnv.add(kasagi);
+    const nuki = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 0.35), toriiMat);
+    nuki.position.set(0, 4.3, 9.5);
+    theaterEnv.add(nuki);
+
+    // Pink Sakura Blossom Trees & Fluffy Clouds Around the Sky Island
+    const blossomMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.8 });
+    [[-10.5, -5.0], [10.5, -5.0], [-11.5, 4.5], [11.5, 4.5]].forEach(([sx, sz]) => {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 4.0, 8), matWoodTrim);
+      trunk.position.set(sx, 2.0, sz);
+      theaterEnv.add(trunk);
+      const canopy = new THREE.Mesh(new THREE.SphereGeometry(2.4, 12, 10), blossomMat);
+      canopy.position.set(sx, 4.8, sz);
+      theaterEnv.add(canopy);
+    });
+
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72 });
+    for (let cl = 0; cl < 10; cl++) {
+      const ang = (cl / 10) * Math.PI * 2;
+      const cloud = new THREE.Mesh(new THREE.SphereGeometry(2.8 + (cl % 3), 10, 8), cloudMat);
+      cloud.scale.set(1.8, 0.55, 1.2);
+      cloud.position.set(Math.cos(ang) * 26, -2.5 + (cl % 3) * 2.5, Math.sin(ang) * 26);
+      theaterEnv.add(cloud);
+      animatedEnvProps.push({ mesh: cloud, type: 'bob', baseY: cloud.position.y, phase: cl });
+    }
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 });
+    [-10.2, 10.2].forEach((xCol) => {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.2, 11.4, 1.4), stoneMat);
+      pillar.position.set(xCol, 5.7, -12.4);
+      theaterEnv.add(pillar);
+    });
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(23.5, 1.1, 1.8), stoneMat);
+    lintel.position.set(0, 11.4, -12.4);
+    theaterEnv.add(lintel);
+
+    [-8.5, 8.5].forEach((xPerg) => {
+      for (let zP = -6; zP <= 6; zP += 4) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 4.8, 10), matWoodTrim);
+        post.position.set(xPerg, 2.4, zP);
+        theaterEnv.add(post);
+
+        const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), matSconceGlow);
+        lantern.position.set(xPerg + (xPerg < 0 ? 0.6 : -0.6), 4.1, zP);
+        theaterEnv.add(lantern);
+        animatedEnvProps.push({ mesh: lantern, type: 'bob', baseY: 4.1, phase: zP });
+      }
+    });
+
+    const rows = [{ label: 'G1', z: -4.2 }, { label: 'G2', z: -1.0 }, { label: 'G3', z: 2.2 }];
+    rows.forEach((row) => {
+      for (let i = 0; i < 4; i++) {
+        const xOff = 1.6 + i * 1.15;
+        const lSeat = buildInteractiveCinemaSeat(theaterEnv, row.label, 4 - i, -xOff, 0, row.z, -0.05 * (i + 1), 0x15803d, true);
+        buildInteractiveCinemaSeat(theaterEnv, row.label, 5 + i, xOff, 0, row.z, 0.05 * (i + 1), 0x15803d, true);
+        if (row.label === 'G2' && i === 0) defaultSeat = lSeat;
+      }
+    });
+
+  } else if (themeKey === 'cyber') {
+    // 6. NEO-TOKYO CYBERPUNK ROOFTOP (HVAC Units, Water Tower, Neon Billboards, Cyber Pods)
+    scene.background = new THREE.Color(0x05020d);
+    scene.fog = new THREE.FogExp2(0x090418, 0.012);
+
+    const roofFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(26, 0.5, 30),
+      new THREE.MeshStandardMaterial({ color: 0x0b0f19, roughness: 0.18, metalness: 0.85 })
+    );
+    roofFloor.position.set(0, -0.25, 0);
+    theaterEnv.add(roofFloor);
+    placementSurfaces.push(roofFloor);
+
+    // Rooftop HVAC Units & Water Tower Silhouette
+    [[-9.5, 8.5], [9.5, 8.5]].forEach(([hx, hz]) => {
+      const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.8, 2.2), matSeatTrim);
+      hvac.position.set(hx, 0.9, hz);
+      theaterEnv.add(hvac);
+    });
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.8, 12), matSeatTrim);
+    tank.position.set(-10.2, 4.4, 11.5);
+    theaterEnv.add(tank);
+
+    const signTex1 = createNeonSignTexture('#120724', '#ec4899', 'CYBER', 'DECK // 09');
+    const signTex2 = createNeonSignTexture('#06192b', '#38bdf8', 'NEO', 'CINEMA');
+    [-12.5, 12.5].forEach((xSign, idx) => {
+      for (let zS = -8; zS <= 8; zS += 8) {
+        const board = new THREE.Mesh(
+          new THREE.PlaneGeometry(3.2, 6.4),
+          new THREE.MeshBasicMaterial({ map: idx === 0 ? signTex1 : signTex2, side: THREE.DoubleSide })
+        );
+        board.rotation.y = xSign < 0 ? Math.PI / 2 - 0.15 : -Math.PI / 2 + 0.15;
+        board.position.set(xSign, 4.8, zS);
+        theaterEnv.add(board);
+      }
+    });
+
+    [-12.8, 12.8].forEach((xr) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 29), matMagentaNeon);
+      rail.position.set(xr, 1.1, 0);
+      theaterEnv.add(rail);
+    });
+
+    const rows = [{ label: 'N1', z: -4.0, y: 0 }, { label: 'N2', z: -1.0, y: 0.35 }, { label: 'N3', z: 2.0, y: 0.70 }];
+    rows.forEach((row) => {
+      if (row.y > 0) {
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(15.0, row.y, 2.5), matSeatTrim);
+        deck.position.set(0, row.y * 0.5, row.z);
+        theaterEnv.add(deck);
+        placementSurfaces.push(deck);
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.03, 0.05), matMagentaNeon);
+        edge.position.set(0, row.y, row.z - 1.24);
+        theaterEnv.add(edge);
+      }
+      for (let i = 0; i < 4; i++) {
+        const xOff = 1.55 + i * 1.1;
+        const lSeat = buildInteractiveCinemaSeat(theaterEnv, row.label, 4 - i, -xOff, row.y, row.z, -0.05 * (i + 1), 0x4c1d95);
+        buildInteractiveCinemaSeat(theaterEnv, row.label, 5 + i, xOff, row.y, row.z, 0.05 * (i + 1), 0x4c1d95);
+        if (row.label === 'N2' && i === 0) defaultSeat = lSeat;
+      }
+    });
+
+  } else if (themeKey === 'egypt') {
+    // 7. PHARAOH'S TORCHLIT TEMPLE (Golden Obelisks, Sandstone Columns, Braziers, Starry Sky)
+    scene.background = new THREE.Color(0x07050c);
+    scene.fog = new THREE.FogExp2(0x0c0814, 0.009);
+
+    theaterEnv.add(new THREE.Mesh(new THREE.SphereGeometry(90, 20, 12), new THREE.MeshBasicMaterial({ map: createStarfieldSkyTexture(), side: THREE.BackSide })));
+
+    const sandMat = new THREE.MeshStandardMaterial({ map: createSandstoneTexture(), roughness: 0.88 });
+    const templeFloor = new THREE.Mesh(new THREE.PlaneGeometry(32, 38), sandMat);
+    templeFloor.rotation.x = -Math.PI / 2;
+    templeFloor.position.set(0, 0, 2);
+    theaterEnv.add(templeFloor);
+    placementSurfaces.push(templeFloor);
+
+    // Twin Golden-Tipped Obelisks Flanking the Proscenium Screen
+    [-9.6, 9.6].forEach((ox) => {
+      const obelisk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.85, 9.2, 4), sandMat);
+      obelisk.rotation.y = Math.PI / 4;
+      obelisk.position.set(ox, 4.6, -11.5);
+      theaterEnv.add(obelisk);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.64, 1.2, 4), matBrass);
+      tip.rotation.y = Math.PI / 4;
+      tip.position.set(ox, 9.8, -11.5);
+      theaterEnv.add(tip);
+    });
+
+    [-10.5, 10.5].forEach((xCol) => {
+      for (let zCol = -11; zCol <= 11; zCol += 5.5) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.90, 12.0, 12), sandMat);
+        col.position.set(xCol, 6.0, zCol);
+        theaterEnv.add(col);
+
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 0.75, 1.1, 12), matBrass);
+        cap.position.set(xCol, 12.2, zCol);
+        theaterEnv.add(cap);
+
+        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.22, 0.55, 10), matBrass);
+        bowl.position.set(xCol + (xCol < 0 ? 1.3 : -1.3), 1.4, zCol);
+        theaterEnv.add(bowl);
+
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.30, 0.75, 8), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+        flame.position.set(xCol + (xCol < 0 ? 1.3 : -1.3), 1.95, zCol);
+        theaterEnv.add(flame);
+        animatedEnvProps.push({ mesh: flame, type: 'flicker', phase: zCol + xCol });
+      }
+    });
+
+    const rows = [{ label: 'P1', z: -4.2, y: 0 }, { label: 'P2', z: -1.2, y: 0.35 }, { label: 'P3', z: 1.8, y: 0.70 }];
+    rows.forEach((row) => {
+      if (row.y > 0) {
+        const step = new THREE.Mesh(new THREE.BoxGeometry(15.0, row.y, 2.5), sandMat);
+        step.position.set(0, row.y * 0.5, row.z);
+        theaterEnv.add(step);
+        placementSurfaces.push(step);
+      }
+      for (let i = 0; i < 4; i++) {
+        const xOff = 1.6 + i * 1.1;
+        const lSeat = buildInteractiveCinemaSeat(theaterEnv, row.label, 4 - i, -xOff, row.y, row.z, -0.05 * (i + 1), 0x92400e, true);
+        buildInteractiveCinemaSeat(theaterEnv, row.label, 5 + i, xOff, row.y, row.z, 0.05 * (i + 1), 0x92400e, true);
+        if (row.label === 'P2' && i === 0) defaultSeat = lSeat;
+      }
+    });
+
+  } else if (themeKey === 'undersea') {
+    // 8. ABYSSAL OCEAN GLASS DOME (Coral Clusters, Swaying Kelp, Bioluminescent Jellyfish)
+    scene.background = new THREE.Color(0x010c18);
+    scene.fog = new THREE.FogExp2(0x021529, 0.011);
+
+    const oceanSky = createSkyTexture([
+      [0.0, '#010812'], [0.45, '#03254c'], [0.80, '#0a4f7a'], [1.0, '#041c32']
+    ]);
+    theaterEnv.add(new THREE.Mesh(new THREE.SphereGeometry(85, 20, 12), new THREE.MeshBasicMaterial({ map: oceanSky, side: THREE.BackSide })));
+
+    const obsDeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(17.5, 17.5, 0.5, 32),
+      new THREE.MeshStandardMaterial({ color: 0x0b192c, roughness: 0.4, metalness: 0.7 })
+    );
+    obsDeck.position.set(0, -0.25, 0);
+    theaterEnv.add(obsDeck);
+    placementSurfaces.push(obsDeck);
+
+    // Glowing Coral Reef & Kelp Clusters outside the Glass Dome
+    const coralMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xbe123c, emissiveIntensity: 0.5 });
+    const kelpMat  = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.7 });
+    for (let k = 0; k < 16; k++) {
+      const ang = (k / 16) * Math.PI * 2;
+      const rad = 18.8 + (k % 2) * 2.5;
+      const coral = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1, 0), coralMat);
+      coral.position.set(Math.cos(ang) * rad, 0.5, Math.sin(ang) * rad);
+      theaterEnv.add(coral);
+
+      const kelp = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 6.5, 6), kelpMat);
+      kelp.position.set(Math.cos(ang + 0.15) * (rad + 1.2), 3.2, Math.sin(ang + 0.15) * (rad + 1.2));
+      theaterEnv.add(kelp);
+    }
+
+    for (let a = 0; a < 6; a++) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(17.2, 0.18, 8, 28, Math.PI), matSeatTrim);
+      rib.rotation.y = (a / 6) * Math.PI;
+      theaterEnv.add(rib);
+    }
+
+    for (let j = 0; j < 14; j++) {
+      const ang = (j / 14) * Math.PI * 2;
+      const rad = 19.5 + (j % 3) * 3.5;
+      const jy = 3.0 + (j % 5) * 2.2;
+      const jelly = new THREE.Mesh(
+        new THREE.SphereGeometry(0.45, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6),
+        new THREE.MeshBasicMaterial({ color: j % 2 === 0 ? 0x2dd4bf : 0xc084fc, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+      );
+      jelly.position.set(Math.cos(ang) * rad, jy, Math.sin(ang) * rad);
+      theaterEnv.add(jelly);
+      animatedEnvProps.push({ mesh: jelly, type: 'bob', baseY: jy, phase: j * 1.3 });
+    }
+
+    const rows = [{ label: 'U1', z: -4.0, y: 0 }, { label: 'U2', z: -1.0, y: 0.35 }, { label: 'U3', z: 2.0, y: 0.70 }];
+    rows.forEach((row) => {
+      if (row.y > 0) {
+        const tier = new THREE.Mesh(new THREE.BoxGeometry(14.5, row.y, 2.5), matSeatTrim);
+        tier.position.set(0, row.y * 0.5, row.z);
+        theaterEnv.add(tier);
+        placementSurfaces.push(tier);
+      }
+      for (let i = 0; i < 4; i++) {
+        const xOff = 1.55 + i * 1.1;
+        const lSeat = buildInteractiveCinemaSeat(theaterEnv, row.label, 4 - i, -xOff, row.y, row.z, -0.05 * (i + 1), 0x0f766e);
+        buildInteractiveCinemaSeat(theaterEnv, row.label, 5 + i, xOff, row.y, row.z, 0.05 * (i + 1), 0x0f766e);
+        if (row.label === 'U2' && i === 0) defaultSeat = lSeat;
+      }
+    });
+
+  } else {
+    // 9. AURORA ALPINE CAMPFIRE (Timber Lodge Cabin, Drifting Fireflies, Pine Forest, Campfire)
+    scene.background = new THREE.Color(0x020812);
+    scene.fog = new THREE.FogExp2(0x041222, 0.009);
+
+    const auroraSky = createSkyTexture([
+      [0.0, '#01040a'], [0.35, '#064e3b'], [0.55, '#10b981'], [0.72, '#3b82f6'], [0.90, '#0f172a'], [1.0, '#020617']
+    ]);
+    theaterEnv.add(new THREE.Mesh(new THREE.SphereGeometry(90, 20, 12), new THREE.MeshBasicMaterial({ map: auroraSky, side: THREE.BackSide })));
+
+    const meadow = new THREE.Mesh(
+      new THREE.CircleGeometry(36, 32),
+      new THREE.MeshStandardMaterial({ map: createGrassTexture(), roughness: 0.95 })
+    );
+    meadow.rotation.x = -Math.PI / 2;
+    theaterEnv.add(meadow);
+    placementSurfaces.push(meadow);
+
+    // Rustic A-Frame Timber Lodge behind the Clearing
+    const lodgeBase = new THREE.Mesh(new THREE.BoxGeometry(8.5, 3.2, 6.0), matWoodTrim);
+    lodgeBase.position.set(0, 1.6, 13.5);
+    theaterEnv.add(lodgeBase);
+    const lodgeWin = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.4), matSconceGlow);
+    lodgeWin.rotation.y = Math.PI;
+    lodgeWin.position.set(0, 1.8, 10.48);
+    theaterEnv.add(lodgeWin);
+
+    // Glowing Fireflies Floating Around the Meadow
+    const ffMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    for (let f = 0; f < 16; f++) {
+      const ff = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), ffMat);
+      ff.position.set((f - 8) * 1.6, 1.4 + (f % 3) * 0.7, -4.5 + (f % 5) * 2.2);
+      theaterEnv.add(ff);
+      animatedEnvProps.push({ mesh: ff, type: 'bob', baseY: ff.position.y, phase: f * 0.9 });
+    }
+
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3e2723, roughness: 0.9 });
+    const pineMat  = new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.85 });
+    for (let t = 0; t < 26; t++) {
+      const ang = (t / 26) * Math.PI * 2;
+      if (Math.sin(ang) < -0.55 && Math.abs(Math.cos(ang)) < 0.55) continue;
+      const dist = 17 + (t % 3) * 3.5;
+      const tree = new THREE.Group();
+      tree.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 2.5, 8), trunkMat);
+      trunk.position.y = 1.25;
+      tree.add(trunk);
+      const foliage = new THREE.Mesh(new THREE.ConeGeometry(2.1, 7.5, 8), pineMat);
+      foliage.position.y = 5.5;
+      tree.add(foliage);
+      theaterEnv.add(tree);
+    }
+
+    const fireRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.18, 8, 16), new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9 }));
+    fireRing.rotation.x = Math.PI / 2;
+    fireRing.position.set(0, 0.12, -6.8);
+    theaterEnv.add(fireRing);
+
+    const campFlame = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.35, 8), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+    campFlame.position.set(0, 0.72, -6.8);
+    theaterEnv.add(campFlame);
+    animatedEnvProps.push({ mesh: campFlame, type: 'flicker', phase: 0.5 });
+
+    const fireLight = new THREE.PointLight(0xf97316, 3.5, 18);
+    fireLight.position.set(0, 1.4, -6.8);
+    theaterEnv.add(fireLight);
+
+    const rows = [{ label: 'C1', z: -3.6 }, { label: 'C2', z: -0.6 }, { label: 'C3', z: 2.4 }];
+    rows.forEach((row) => {
+      for (let i = 0; i < 4; i++) {
+        const xOff = 1.65 + i * 1.25;
+        const lSeat = buildInteractiveCinemaSeat(theaterEnv, row.label, 4 - i, -xOff, 0, row.z, -0.06 * (i + 1), 0x713f12, true);
+        buildInteractiveCinemaSeat(theaterEnv, row.label, 5 + i, xOff, 0, row.z, 0.06 * (i + 1), 0x713f12, true);
+        if (row.label === 'C2' && i === 0) defaultSeat = lSeat;
+      }
+    });
+  }
+
+  if (defaultSeat) sitInSeat(defaultSeat);
+}
+
+// 4. USER 3D MODEL UPLOADER (.GLB / .GLTF) + REPOSITIONING & VR GRAB SYSTEM
+// ============================================================================
+const gltfLoader = new GLTFLoader();
+const uploadedModelsGroup = new THREE.Group();
+uploadedModelsGroup.name = 'User_Uploaded_Models';
+scene.add(uploadedModelsGroup);
+
+const uploadedModelList = [];
+let activeModelPivot = null;
+
+const gizmoBar = document.getElementById('model-gizmo-bar');
+const modelNameLabel = document.getElementById('model-name-label');
+const modelCoordsLabel = document.getElementById('model-coords-label');
+
+function updateGizmoHUD() {
+  if (!activeModelPivot) {
+    gizmoBar.style.display = 'none';
+    return;
+  }
+  gizmoBar.style.display = 'flex';
+  const p = activeModelPivot.position;
+  const s = activeModelPivot.scale.x;
+  modelNameLabel.textContent = `3D MODEL: ${activeModelPivot.name}`;
+  modelCoordsLabel.textContent = `Pos (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}) • Scale ${s.toFixed(2)}x`;
+}
+
+function selectUploadedModel(pivot) {
+  activeModelPivot = pivot;
+  uploadedModelList.forEach((item) => {
+    if (item.ring) item.ring.material.color.setHex(item === pivot ? 0xd8b4fe : 0x38bdf8);
+  });
+  updateGizmoHUD();
+}
+
+function spawnUploadedGLB(arrayBuffer, fileName) {
+  gltfLoader.parse(arrayBuffer, '', (gltf) => {
+    const model = gltf.scene;
+    const pivot = new THREE.Group();
+    pivot.name = fileName.replace(/\.(glb|gltf)$/i, '');
+
+    // Auto-normalize huge or tiny models to ~1.35m max dimension and ground bottom at local y = 0
+    const box = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const maxDim = Math.max(size.x, size.y, size.z) || 1;
+    const normScale = 1.35 / maxDim;
+    model.scale.setScalar(normScale);
+
+    // Recompute grounded offset
+    model.position.set(
+      -center.x * normScale,
+      -box.min.y * normScale,
+      -center.z * normScale
+    );
+    pivot.add(model);
+
+    // Subtle selection/grab ring at base of uploaded model
+    const baseRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.42, 0.48, 32),
+      new THREE.MeshBasicMaterial({ color: 0xd8b4fe, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+    );
+    baseRing.rotation.x = -Math.PI / 2;
+    baseRing.position.y = 0.01;
+    pivot.add(baseRing);
+    pivot.ring = baseRing;
+
+    // Tag all child meshes for raycast selection & VR grab
+    pivot.traverse((child) => {
+      if (child.isMesh) {
+        child.userData.uploadedPivot = pivot;
+      }
+    });
+
+    uploadedModelsGroup.add(pivot);
+    uploadedModelList.push(pivot);
+    selectUploadedModel(pivot);
+    window._placeModelInFront();
+  }, (err) => {
+    alert('Failed to load 3D model: ' + err);
+  });
+}
+
+// Gizmo Bar Repositioning Helpers
+window._moveModel = (dx, dy, dz) => {
+  if (!activeModelPivot) return;
+  activeModelPivot.position.x += dx;
+  activeModelPivot.position.y += dy;
+  activeModelPivot.position.z += dz;
+  updateGizmoHUD();
+};
+
+window._cycleModel = () => {
+  if (uploadedModelList.length === 0) return;
+  const idx = uploadedModelList.indexOf(activeModelPivot);
+  selectUploadedModel(uploadedModelList[(idx + 1) % uploadedModelList.length]);
+};
+
+window._rotModel = (dYaw) => {
+  if (!activeModelPivot) return;
+  activeModelPivot.rotation.y += dYaw;
+  updateGizmoHUD();
+};
+
+window._tiltModel = (dPitch) => {
+  if (!activeModelPivot) return;
+  activeModelPivot.rotation.x = (activeModelPivot.rotation.x + dPitch) % (Math.PI * 2);
+  updateGizmoHUD();
+};
+
+window._snapModelFloor = () => {
+  if (!activeModelPivot) return;
+  activeModelPivot.position.y = Math.max(0, playerRig.position.y - 0.12);
+  activeModelPivot.rotation.x = 0;
+  activeModelPivot.rotation.z = 0;
+  updateGizmoHUD();
+};
+
+window._scaleModel = (factor) => {
+  if (!activeModelPivot) return;
+  const next = Math.max(0.15, Math.min(8.0, activeModelPivot.scale.x * factor));
+  activeModelPivot.scale.setScalar(next);
+  updateGizmoHUD();
+};
+
+window._placeModelInFront = () => {
+  if (!activeModelPivot) return;
+  const activeCam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+  const pos = new THREE.Vector3();
+  const dir = new THREE.Vector3(0, 0, -1);
+  activeCam.getWorldPosition(pos);
+  dir.applyQuaternion(activeCam.getWorldQuaternion(new THREE.Quaternion()));
+  dir.y = 0;
+  if (dir.lengthSq() < 0.001) dir.set(0, 0, -1);
+  dir.normalize();
+
+  activeModelPivot.position.set(
+    pos.x + dir.x * 2.4,
+    Math.max(0, playerRig.position.y),
+    pos.z + dir.z * 2.4
+  );
+  activeModelPivot.lookAt(pos.x, activeModelPivot.position.y, pos.z);
+  updateGizmoHUD();
+};
+
+window._placeModelOnStage = () => {
+  if (!activeModelPivot) return;
+  const stageY = currentTheme === 'grand' ? 1.10 : (currentTheme === 'lounge' ? 0.36 : 0.0);
+  activeModelPivot.position.set(0, stageY, -11.4);
+  activeModelPivot.rotation.set(0, 0, 0);
+  updateGizmoHUD();
+};
+
+window._clearModels = () => {
+  if (!activeModelPivot) return;
+  uploadedModelsGroup.remove(activeModelPivot);
+  const idx = uploadedModelList.indexOf(activeModelPivot);
+  if (idx >= 0) uploadedModelList.splice(idx, 1);
+  activeModelPivot = uploadedModelList[uploadedModelList.length - 1] || null;
+  updateGizmoHUD();
+};
+
+// File Input Listener
+const inpGlbFile = document.getElementById('inp-glb-file');
+document.getElementById('btn-upload-glb').addEventListener('click', () => {
+  inpGlbFile.click();
+});
+inpGlbFile.addEventListener('change', (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => spawnUploadedGLB(reader.result, file.name);
+  reader.readAsArrayBuffer(file);
+  inpGlbFile.value = '';
+});
+
+// ============================================================================
+// 5. DYNAMIC SCREEN LIGHTING (DSL) & HOUSE LIGHTS RIG
+// ============================================================================
+const houseAmbient = new THREE.HemisphereLight(0xffedd5, 0x1e1b2e, 0.75);
+scene.add(houseAmbient);
+
+const houseSpot1 = new THREE.PointLight(0xfbbf24, 1.8, 38);
+houseSpot1.position.set(0, 12.0, 4.0);
+scene.add(houseSpot1);
+const houseSpot2 = houseSpot1; // Alias for house-lights toggle
+
+const screenBounceMain = new THREE.PointLight(0x38bdf8, 6.0, 46);
+screenBounceMain.position.set(0, 5.8, -9.0);
+scene.add(screenBounceMain);
+const screenBounceLeft = screenBounceMain;
+const screenBounceRight = screenBounceMain;
+
+const dslCanvas = document.createElement('canvas');
+dslCanvas.width = 16; dslCanvas.height = 9;
+const dslCtx = dslCanvas.getContext('2d', { willReadFrequently: true });
+const dslColor = new THREE.Color(0x38bdf8);
+
+function updateDynamicScreenLighting() {
+  try {
+    let sourceEl = null;
+    if (castTabToScreen) {
+      sourceEl = browserPanel.userData.canvas;
+    } else if (videoEl && !videoEl.paused && videoEl.readyState >= 2) {
+      sourceEl = videoEl;
+    }
+    if (!sourceEl) return;
+
+    dslCtx.drawImage(sourceEl, 0, 0, 16, 9);
+    const data = dslCtx.getImageData(0, 0, 16, 9).data;
+    let r = 0, g = 0, b = 0, count = 0;
+    for (let i = 0; i < data.length; i += 16) {
+      r += data[i];
+      g += data[i + 1];
+      b += data[i + 2];
+      count++;
+    }
+    if (count > 0) {
+      dslColor.setRGB((r / count) / 255, (g / count) / 255, (b / count) / 255);
+      screenBounceMain.color.lerp(dslColor, 0.15);
+      screenBounceLeft.color.lerp(dslColor, 0.15);
+      screenBounceRight.color.lerp(dslColor, 0.15);
+    }
+  } catch {}
+}
+
+// ============================================================================
+// 6. GIANT CURVED IMAX STAGE SCREEN
+// ============================================================================
+const videoEl = document.getElementById('cinema-video');
+const videoTex = new THREE.VideoTexture(videoEl);
+videoTex.colorSpace = THREE.SRGBColorSpace;
+
+const idleCanvas = document.createElement('canvas');
+idleCanvas.width = 1280; idleCanvas.height = 720;
+const ictx = idleCanvas.getContext('2d');
+function drawIdleScreen(title = 'HORIZON DECK GRAND CINEMA', sub = 'Switch theater rooms, sit in any seat, upload .GLB models & browse in VR') {
+  const grad = ictx.createLinearGradient(0, 0, 1280, 720);
+  grad.addColorStop(0, '#061224');
+  grad.addColorStop(0.5, '#0e2a4d');
+  grad.addColorStop(1, '#050e1c');
+  ictx.fillStyle = grad;
+  ictx.fillRect(0, 0, 1280, 720);
+
+  ictx.strokeStyle = '#38bdf8';
+  ictx.lineWidth = 6;
+  ictx.strokeRect(24, 24, 1232, 672);
+
+  ictx.fillStyle = '#38bdf8';
+  ictx.font = 'bold 54px sans-serif';
+  ictx.textAlign = 'center';
+  ictx.fillText(title, 640, 320);
+
+  ictx.fillStyle = '#cbd5e1';
+  ictx.font = '24px sans-serif';
+  ictx.fillText(sub, 640, 390);
+}
+drawIdleScreen();
+const idleTex = new THREE.CanvasTexture(idleCanvas);
+idleTex.colorSpace = THREE.SRGBColorSpace;
+
+const screenGeo = new THREE.CylinderGeometry(19.0, 19.0, 8.8, 60, 1, true, Math.PI - 0.50, 1.00);
+screenGeo.scale(-1, 1, 1);
+const screenMat = new THREE.MeshBasicMaterial({ map: idleTex, side: THREE.DoubleSide });
+const cinemaScreen = new THREE.Mesh(screenGeo, screenMat);
+cinemaScreen.position.set(0, 6.0, 6.4);
+scene.add(cinemaScreen);
+
+const screenBezel = new THREE.Mesh(
+  new THREE.CylinderGeometry(19.2, 19.2, 9.2, 60, 1, true, Math.PI - 0.52, 1.04),
+  new THREE.MeshStandardMaterial({ color: 0x05070c, roughness: 0.5, side: THREE.DoubleSide })
+);
+screenBezel.position.copy(cinemaScreen.position);
+scene.add(screenBezel);
+
+// Build default Grand IMAX Theater on boot
+buildTheaterTheme('grand');
+
+// ============================================================================
+// 7. PERSONAL FLOATING MULTI-TAB IN-VR BROWSER & MQTT LOBBY
+// ============================================================================
+const personalDeckRig = new THREE.Group();
+playerRig.add(personalDeckRig);
+
+const interactables = [];
+
+function createDiegeticPanel(width, height, canvasW, canvasH) {
+  const c = document.createElement('canvas');
+  c.width = canvasW; c.height = canvasH;
+  const ctx = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, height),
+    new THREE.MeshBasicMaterial({ map: tex })
+  );
+  mesh.userData = { canvas: c, ctx, tex, buttons: [] };
+  interactables.push(mesh);
+  return mesh;
+}
+
+const lobbyPanel = createDiegeticPanel(1.08, 0.88, 660, 540);
+lobbyPanel.position.set(-1.26, 0.96, -1.52);
+lobbyPanel.rotation.y = 0.46;
+lobbyPanel.rotation.x = -0.16;
+personalDeckRig.add(lobbyPanel);
+
+const browserPanel = createDiegeticPanel(1.76, 1.10, 1080, 672);
+browserPanel.position.set(0.24, 0.94, -1.44);
+browserPanel.rotation.y = -0.06;
+browserPanel.rotation.x = -0.18;
+personalDeckRig.add(browserPanel);
+
+let castTabToScreen = false;
+let keyboardOpen = false;
+let shiftCaps = false;
+let nextTabId = 1;
+
+const defaultBookmarks = [
+  { label: 'Home', url: 'about:home' },
+  { label: 'Cinema', url: 'about:cinema' },
+  { label: 'Hacker News', url: 'https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=12' },
+  { label: 'Wiki VR', url: 'https://en.wikipedia.org/api/rest_v1/page/summary/Virtual_reality' }
+];
+let userBookmarks = [];
+try {
+  const saved = JSON.parse(localStorage.getItem('horizondeck_bookmarks') || 'null');
+  userBookmarks = Array.isArray(saved) && saved.length ? saved : [...defaultBookmarks];
+} catch {
+  userBookmarks = [...defaultBookmarks];
+}
+
+function saveBookmarks() {
+  try { localStorage.setItem('horizondeck_bookmarks', JSON.stringify(userBookmarks)); } catch {}
+}
+
+function createTabState(title = 'New Tab', url = 'about:home') {
+  return {
+    id: nextTabId++,
+    title,
+    url,
+    inputBuffer: url === 'about:home' ? '' : url,
+    history: [url],
+    historyIndex: 0,
+    scrollOffset: 0,
+    status: 'Ready',
+    blocks: []
+  };
+}
+
+const tabs = [
+  createTabState('Start Page', 'about:home'),
+  createTabState('Cinema Feeds', 'about:cinema'),
+  createTabState('Tech News', 'https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=12')
+];
+let activeTabIdx = 0;
+
+function getActiveTab() {
+  return tabs[activeTabIdx];
+}
+
+function buildHomePageBlocks() {
+  return [
+    { type: 'h1', text: 'HORIZON DECK // STREAMING & WEB LAUNCHPAD' },
+    { type: 'p',  text: 'Tap any app button below to jump straight to YouTube, Tubi, free movies, or live web feeds:' },
+    {
+      type: 'grid',
+      tiles: [
+        { title: '▶ YouTube',      sub: 'youtube.com',        bg: '#991b1b', accent: '#f87171', url: 'https://m.youtube.com', external: true },
+        { title: '📺 Tubi TV',      sub: 'tubitv.com (Free)',  bg: '#854d0e', accent: '#facc15', url: 'https://tubitv.com', external: true },
+        { title: '🛰 Pluto TV',     sub: 'pluto.tv Live',      bg: '#1e3a8a', accent: '#60a5fa', url: 'https://pluto.tv', external: true },
+        { title: '🟣 Twitch',       sub: 'twitch.tv Streams',  bg: '#4c1d95', accent: '#c084fc', url: 'https://m.twitch.tv', external: true },
+        { title: '🎞 Archive Film', sub: 'Public Domain HD',   bg: '#065f46', accent: '#34d399', url: 'https://archive.org/details/feature_films', external: true },
+        { title: '🎬 IMAX Demo 1',  sub: 'Big Buck Bunny MP4', bg: '#0f766e', accent: '#2dd4bf', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4' },
+        { title: '⚔ IMAX Demo 2',  sub: 'Sintel HD Movie',    bg: '#1d4ed8', accent: '#93c5fd', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4' },
+        { title: '🤖 IMAX Demo 3',  sub: 'Tears of Steel HD',  bg: '#3730a3', accent: '#a5b4fc', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4' },
+        { title: '📰 Hacker News',  sub: 'Live Tech Stories',  bg: '#7c2d12', accent: '#fb923c', url: 'https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=12' },
+        { title: '📚 Wikipedia',    sub: 'Search & Read VR',   bg: '#1e293b', accent: '#38bdf8', url: 'https://en.wikipedia.org/api/rest_v1/page/summary/Virtual_reality' },
+        { title: '🖥 Screen Cast',  sub: 'Mirror Browser Tab', bg: '#312e81', accent: '#818cf8', url: '__CAST_SCREEN__' },
+        { title: '🍿 All Streams',  sub: 'Direct MP4 Library', bg: '#134e4a', accent: '#5eead4', url: 'about:cinema' }
+      ]
+    }
+  ];
+}
+
+function buildCinemaPageBlocks() {
+  return [
+    { type: 'h1', text: 'CURATED VR THEATER STREAMS (DIRECT MP4)' },
+    { type: 'p',  text: 'Select any stream below to play on the giant curved cinema screen:' },
+    { type: 'link', text: '▶  Big Buck Bunny (1080p MP4)', sub: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4' },
+    { type: 'link', text: '▶  Sintel (HD MP4)', sub: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4' },
+    { type: 'link', text: '▶  Tears of Steel (HD MP4)', sub: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4' },
+    { type: 'link', text: '▶  Elephants Dream (HD MP4)', sub: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4' },
+    { type: 'link', text: '🖥  Mirror Desktop / Browser Tab (Screen Cast)', sub: 'Uses getDisplayMedia() on desktop browsers', url: '__CAST_SCREEN__' }
+  ];
+}
+
+tabs[0].blocks = buildHomePageBlocks();
+tabs[1].blocks = buildCinemaPageBlocks();
+
+function wrapTextLines(str, maxChars = 76) {
+  const out = [];
+  str.split(/\r?\n/).forEach((raw) => {
+    let line = raw.trim();
+    if (!line) return;
+    while (line.length > maxChars) {
+      let cut = line.lastIndexOf(' ', maxChars);
+      if (cut < 20) cut = maxChars;
+      out.push(line.slice(0, cut));
+      line = line.slice(cut).trim();
+    }
+    if (line) out.push(line);
+  });
+  return out;
+}
+
+function launchStreamingSite(tab, appName, siteUrl) {
+  tab.url = siteUrl;
+  tab.inputBuffer = siteUrl;
+  tab.title = appName.slice(0, 15);
+  tab.scrollOffset = 0;
+  tab.history = tab.history.slice(0, tab.historyIndex + 1);
+  tab.history.push(siteUrl);
+  tab.historyIndex = tab.history.length - 1;
+
+  tab.blocks = [
+    { type: 'h1', text: `${appName.toUpperCase()} // LAUNCHED` },
+    { type: 'p',  text: `Target URL: ${siteUrl}` },
+    { type: 'p',  text: 'Streaming platforms (YouTube, Tubi, Pluto, Twitch) use DRM & X-Frame protection. Choose how to view:' },
+    { type: 'link', text: `🌐  Open ${appName} in New Quest / Mobile Browser Tab`, sub: `Launches ${siteUrl} natively with full video & DRM playback`, url: `__OPEN_NATIVE__${siteUrl}` },
+    { type: 'link', text: `🖥  Open ${appName} in 2D Overlay Frame (Phone/Desktop)`, sub: 'Opens embedded 2D web frame on screen', url: `__OPEN_IFRAME__${siteUrl}` },
+    { type: 'link', text: '🏠  Back to App Launcher Home Screen', sub: 'Return to YouTube / Tubi / Stream tiles', url: 'about:home' }
+  ];
+  drawBrowserPanel();
+
+  // If not currently inside immersive WebXR headset mode, also open the 2D Live Web frame or new browser tab automatically
+  if (!renderer.xr.isPresenting) {
+    const iframeModal = document.getElementById('live-iframe-modal');
+    const iframeEl = document.getElementById('live-iframe');
+    const iframeInp = document.getElementById('inp-iframe-url');
+    if (iframeModal && iframeEl && iframeInp) {
+      iframeInp.value = siteUrl;
+      iframeEl.src = siteUrl;
+      iframeModal.style.display = 'flex';
+    }
+  } else {
+    window.open(siteUrl, '_blank', 'noopener');
+  }
+}
+
+async function navigateTab(tab, rawInput, pushHistory = true, broadcastMedia = true) {
+  if (typeof rawInput === 'string' && rawInput.startsWith('__OPEN_NATIVE__')) {
+    const realUrl = rawInput.replace('__OPEN_NATIVE__', '');
+    window.open(realUrl, '_blank', 'noopener');
+    return;
+  }
+  if (typeof rawInput === 'string' && rawInput.startsWith('__OPEN_IFRAME__')) {
+    const realUrl = rawInput.replace('__OPEN_IFRAME__', '');
+    const iframeModal = document.getElementById('live-iframe-modal');
+    const iframeEl = document.getElementById('live-iframe');
+    const iframeInp = document.getElementById('inp-iframe-url');
+    if (iframeModal && iframeEl && iframeInp) {
+      iframeInp.value = realUrl;
+      iframeEl.src = realUrl;
+      iframeModal.style.display = 'flex';
+    }
+    return;
+  }
+  let target = (rawInput || '').trim();
+  if (!target) return;
+
+  if (target === '__CAST_SCREEN__') {
+    startScreenShare();
+    return;
+  }
+
+  if (target === 'about:home') {
+    tab.url = 'about:home';
+    tab.inputBuffer = '';
+    tab.title = 'Start Page';
+    tab.scrollOffset = 0;
+    tab.blocks = buildHomePageBlocks();
+    if (pushHistory) {
+      tab.history = tab.history.slice(0, tab.historyIndex + 1);
+      tab.history.push(tab.url);
+      tab.historyIndex = tab.history.length - 1;
+    }
+    drawBrowserPanel();
+    return;
+  }
+
+  if (target === 'about:cinema') {
+    tab.url = 'about:cinema';
+    tab.inputBuffer = 'about:cinema';
+    tab.title = 'Cinema Feeds';
+    tab.scrollOffset = 0;
+    tab.blocks = buildCinemaPageBlocks();
+    if (pushHistory) {
+      tab.history = tab.history.slice(0, tab.historyIndex + 1);
+      tab.history.push(tab.url);
+      tab.historyIndex = tab.history.length - 1;
+    }
+    drawBrowserPanel();
+    return;
+  }
+
+  if (!/^https?:\/\//i.test(target) && !target.includes('.')) {
+    const q = encodeURIComponent(target);
+    target = `https://en.wikipedia.org/w/api.php?action=opensearch&search=${q}&limit=10&namespace=0&format=json&origin=*`;
+    tab.title = `Search: ${rawInput.slice(0, 10)}`;
+  } else if (!/^https?:\/\//i.test(target)) {
+    target = 'https://' + target;
+  }
+
+  tab.url = target;
+  tab.inputBuffer = target;
+  tab.scrollOffset = 0;
+  if (pushHistory) {
+    tab.history = tab.history.slice(0, tab.historyIndex + 1);
+    tab.history.push(target);
+    tab.historyIndex = tab.history.length - 1;
+  }
+
+  if (/\.(mp4|webm|ogg|m3u8)(\?.*)?$/i.test(target)) {
+    const fileName = target.split('/').pop().split('?')[0];
+    tab.title = fileName.slice(0, 15);
+    tab.status = 'Playing on Screen';
+    tab.blocks = [
+      { type: 'h1', text: `NOW STREAMING: ${fileName}` },
+      { type: 'p',  text: target },
+      { type: 'link', text: '⏯  Toggle Play / Pause Video', sub: 'Controls playback on the giant curved screen', url: '__TOGGLE_PLAY__' },
+      { type: 'link', text: '⏪  Seek Back 15 Seconds', sub: 'Rewind video playback', url: '__SEEK_BACK__' },
+      { type: 'link', text: '⏩  Seek Forward 15 Seconds', sub: 'Skip ahead 15 seconds', url: '__SEEK_FWD__' },
+      { type: 'link', text: '🏠  Back to Start Page', sub: 'Return to browser home', url: 'about:home' }
+    ];
+
+    videoEl.srcObject = null;
+    videoEl.src = target;
+    videoEl.play().then(() => {
+      castTabToScreen = false;
+      screenMat.map = videoTex;
+      screenMat.needsUpdate = true;
+    }).catch(() => {
+      drawIdleScreen('TAP SCREEN TO START VIDEO', fileName);
+      idleTex.needsUpdate = true;
+    });
+
+    if (broadcastMedia) broadcastRoomMedia(target);
+    drawBrowserPanel();
+    return;
+  }
+
+  if (target === '__TOGGLE_PLAY__') {
+    if (videoEl.paused) videoEl.play().catch(()=>{}); else videoEl.pause();
+    return;
+  }
+  if (target === '__SEEK_BACK__') {
+    videoEl.currentTime = Math.max(0, videoEl.currentTime - 15);
+    return;
+  }
+  if (target === '__SEEK_FWD__') {
+    videoEl.currentTime = Math.min(videoEl.duration || 9999, videoEl.currentTime + 15);
+    return;
+  }
+
+  const iframeEl = document.getElementById('live-iframe');
+  const iframeInp = document.getElementById('inp-iframe-url');
+  if (iframeEl && iframeInp) {
+    iframeInp.value = target;
+    iframeEl.src = target;
+  }
+
+  tab.status = 'Loading...';
+  tab.blocks = [{ type: 'h1', text: 'Loading Page...' }, { type: 'p', text: target }];
+  drawBrowserPanel();
+
+  try {
+    let res = await fetch(target).catch(() => null);
+    if (!res || !res.ok) {
+      const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(target)}`;
+      const pRes = await fetch(proxyUrl);
+      const pJson = await pRes.json();
+      if (pJson && pJson.contents) {
+        parseHtmlIntoBlocks(tab, pJson.contents, target);
+        tab.status = 'Loaded';
+        drawBrowserPanel();
+        return;
+      }
+      throw new Error('Site blocked direct fetch');
+    }
+
+    const rawText = await res.text();
+    try {
+      const json = JSON.parse(rawText);
+      if (Array.isArray(json) && json.length === 4 && Array.isArray(json[1])) {
+        const blocks = [{ type: 'h1', text: `Search Results for "${json[0]}"` }];
+        for (let i = 0; i < json[1].length; i++) {
+          const slug = encodeURIComponent(json[1][i].replace(/ /g, '_'));
+          blocks.push({
+            type: 'link',
+            text: json[1][i],
+            sub: json[2][i] || json[3][i],
+            url: `https://en.wikipedia.org/api/rest_v1/page/summary/${slug}`
+          });
+        }
+        tab.blocks = blocks.length > 1 ? blocks : [{ type: 'p', text: 'No search results found.' }];
+      } else if (json.title && json.extract) {
+        tab.title = json.title.slice(0, 15);
+        const blocks = [{ type: 'h1', text: json.title }];
+        if (json.description) blocks.push({ type: 'p', text: `Topic: ${json.description}` });
+        wrapTextLines(json.extract, 74).forEach((ln) => blocks.push({ type: 'p', text: ln }));
+        blocks.push({ type: 'link', text: '🔎  Search Another Topic', sub: 'Tap address bar or KEYS to search', url: 'about:home' });
+        tab.blocks = blocks;
+      } else if (json.hits && Array.isArray(json.hits)) {
+        tab.title = 'Tech News';
+        const blocks = [{ type: 'h1', text: 'HACKER NEWS LIVE STORIES' }];
+        json.hits.forEach((h) => {
+          if (!h.title) return;
+          blocks.push({
+            type: 'link',
+            text: `▲ ${h.points || 0}  ${h.title}`,
+            sub: h.url || `https://news.ycombinator.com/item?id=${h.objectID}`,
+            url: h.url || `https://news.ycombinator.com/item?id=${h.objectID}`
+          });
+        });
+        tab.blocks = blocks;
+      } else {
+        tab.title = 'Data Feed';
+        const blocks = [{ type: 'h1', text: 'JSON Feed' }];
+        wrapTextLines(JSON.stringify(json, null, 2), 74).slice(0, 40).forEach((ln) => blocks.push({ type: 'p', text: ln }));
+        tab.blocks = blocks;
+      }
+    } catch {
+      parseHtmlIntoBlocks(tab, rawText, target);
+    }
+    tab.status = 'Loaded';
+  } catch {
+    tab.status = 'Notice';
+    tab.blocks = [
+      { type: 'h1', text: 'Page Reader Notice' },
+      { type: 'p',  text: target },
+      { type: 'p',  text: 'This host blocked cross-origin fetch. Try searching keywords (e.g. "Mars rover") or use the "2D Web" button on mobile/desktop!' },
+      { type: 'link', text: '🏠  Return to Start Page', sub: 'Open curated feeds & cinema streams', url: 'about:home' }
+    ];
+  }
+
+  drawBrowserPanel();
+}
+
+function parseHtmlIntoBlocks(tab, htmlStr, baseUrl) {
+  const doc = new DOMParser().parseFromString(htmlStr, 'text/html');
+  const pageTitle = (doc.title || baseUrl).trim();
+  tab.title = pageTitle.slice(0, 15);
+
+  const blocks = [{ type: 'h1', text: pageTitle.slice(0, 62) }];
+  const bodyText = doc.body ? doc.body.innerText : '';
+  wrapTextLines(bodyText, 76).slice(0, 26).forEach((ln) => {
+    blocks.push({ type: 'p', text: ln });
+  });
+
+  const anchors = [...doc.querySelectorAll('a[href]')];
+  const seen = new Set();
+  let linkCount = 0;
+  for (const a of anchors) {
+    if (linkCount >= 12) break;
+    const label = (a.innerText || '').trim().replace(/\s+/g, ' ');
+    let href = a.getAttribute('href');
+    if (!label || label.length < 4 || !href || href.startsWith('#') || href.startsWith('javascript:')) continue;
+    try { href = new URL(href, baseUrl).href; } catch { continue; }
+    if (seen.has(href)) continue;
+    seen.add(href);
+    blocks.push({
+      type: 'link',
+      text: `🔗  ${label.slice(0, 62)}`,
+      sub: href.slice(0, 74),
+      url: href
+    });
+    linkCount++;
+  }
+
+  tab.blocks = blocks.length > 1 ? blocks : [{ type: 'p', text: 'Page contained no readable text.' }];
+}
+
+function drawBrowserPanel() {
+  const { ctx, tex, canvas } = browserPanel.userData;
+  const btns = [];
+  browserPanel.userData.buttons = btns;
+  const tab = getActiveTab();
+
+  ctx.fillStyle = '#07101f';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
+
+  ctx.fillStyle = '#040914';
+  ctx.fillRect(8, 8, canvas.width - 16, 48);
+
+  let tx = 14;
+  const tabW = Math.min(168, Math.floor((canvas.width - 80) / Math.max(1, tabs.length)));
+  tabs.forEach((t, idx) => {
+    const isActive = idx === activeTabIdx;
+    ctx.fillStyle = isActive ? '#142d52' : '#0b172a';
+    ctx.fillRect(tx, 12, tabW - 5, 42);
+    if (isActive) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(tx, 12, tabW - 5, 4);
+    }
+
+    ctx.fillStyle = isActive ? '#f8fafc' : '#94a3b8';
+    ctx.font = isActive ? 'bold 15px sans-serif' : '14px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(t.title.slice(0, 13), tx + 9, 39);
+
+    btns.push({
+      x: tx, y: 12, w: tabW - 30, h: 42,
+      action: () => { activeTabIdx = idx; drawBrowserPanel(); }
+    });
+
+    if (tabs.length > 1) {
+      ctx.fillStyle = '#ef4444';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('×', tx + tabW - 16, 39);
+      btns.push({
+        x: tx + tabW - 28, y: 12, w: 24, h: 42,
+        action: () => {
+          tabs.splice(idx, 1);
+          if (activeTabIdx >= tabs.length) activeTabIdx = tabs.length - 1;
+          drawBrowserPanel();
+        }
+      });
+    }
+    tx += tabW;
+  });
+
+  if (tabs.length < 6) {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(tx + 4, 14, 42, 38);
+    ctx.fillStyle = '#2dd4bf';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('+', tx + 25, 41);
+    btns.push({
+      x: tx + 4, y: 14, w: 42, h: 38,
+      action: () => {
+        const nt = createTabState('New Tab', 'about:home');
+        nt.blocks = buildHomePageBlocks();
+        tabs.push(nt);
+        activeTabIdx = tabs.length - 1;
+        keyboardOpen = true;
+        drawBrowserPanel();
+      }
+    });
+  }
+
+  const navY = 64;
+  const navBtns = [
+    { label: '◀', x: 14,  w: 42, enabled: tab.historyIndex > 0, fn: () => {
+      if (tab.historyIndex > 0) {
+        tab.historyIndex--;
+        navigateTab(tab, tab.history[tab.historyIndex], false, false);
+      }
+    }},
+    { label: '▶', x: 60,  w: 42, enabled: tab.historyIndex < tab.history.length - 1, fn: () => {
+      if (tab.historyIndex < tab.history.length - 1) {
+        tab.historyIndex++;
+        navigateTab(tab, tab.history[tab.historyIndex], false, false);
+      }
+    }},
+    { label: '↻', x: 106, w: 42, enabled: true, fn: () => navigateTab(tab, tab.url, false, false) },
+    { label: '⌂', x: 152, w: 42, enabled: true, fn: () => navigateTab(tab, 'about:home', true, false) }
+  ];
+
+  navBtns.forEach((nb) => {
+    ctx.fillStyle = nb.enabled ? '#132847' : '#0b1424';
+    ctx.fillRect(nb.x, navY, nb.w, 44);
+    ctx.fillStyle = nb.enabled ? '#38bdf8' : '#475569';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(nb.label, nb.x + nb.w / 2, navY + 29);
+    if (nb.enabled) btns.push({ x: nb.x, y: navY, w: nb.w, h: 44, action: nb.fn });
+  });
+
+  const addrX = 200;
+  const addrW = 618;
+  ctx.fillStyle = '#030711';
+  ctx.fillRect(addrX, navY, addrW, 44);
+  ctx.strokeStyle = keyboardOpen ? '#f59e0b' : '#2dd4bf';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(addrX, navY, addrW, 44);
+
+  ctx.fillStyle = tab.inputBuffer ? '#f8fafc' : '#64748b';
+  ctx.font = '16px monospace';
+  ctx.textAlign = 'left';
+  const rawStr = tab.inputBuffer || 'Search Wikipedia or type URL...';
+  const dispStr = rawStr.length > 52 ? '...' + rawStr.slice(-49) : rawStr;
+  ctx.fillText(dispStr + (keyboardOpen ? '|' : ''), addrX + 12, navY + 28);
+  btns.push({
+    x: addrX, y: navY, w: addrW, h: 44,
+    action: () => { keyboardOpen = true; drawBrowserPanel(); }
+  });
+
+  const isBookmarked = userBookmarks.some((b) => b.url === tab.url);
+  ctx.fillStyle = '#132847';
+  ctx.fillRect(824, navY, 44, 44);
+  ctx.fillStyle = isBookmarked ? '#f59e0b' : '#64748b';
+  ctx.font = 'bold 22px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('★', 846, navY + 30);
+  btns.push({
+    x: 824, y: navY, w: 44, h: 44,
+    action: () => {
+      if (isBookmarked) {
+        userBookmarks = userBookmarks.filter((b) => b.url !== tab.url);
+      } else {
+        userBookmarks.push({ label: tab.title.slice(0, 12), url: tab.url });
+        if (userBookmarks.length > 6) userBookmarks.shift();
+      }
+      saveBookmarks();
+      drawBrowserPanel();
+    }
+  });
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(874, navY, 92, 44);
+  ctx.fillStyle = '#031524';
+  ctx.font = 'bold 18px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('GO', 920, navY + 29);
+  btns.push({
+    x: 874, y: navY, w: 92, h: 44,
+    action: () => { keyboardOpen = false; navigateTab(tab, tab.inputBuffer || 'about:home', true, true); }
+  });
+
+  ctx.fillStyle = keyboardOpen ? '#f59e0b' : '#1e293b';
+  ctx.fillRect(972, navY, 94, 44);
+  ctx.fillStyle = keyboardOpen ? '#031524' : '#e2e8f0';
+  ctx.fillText(keyboardOpen ? 'HIDE' : 'KEYS', 1019, navY + 29);
+  btns.push({
+    x: 972, y: navY, w: 94, h: 44,
+    action: () => { keyboardOpen = !keyboardOpen; drawBrowserPanel(); }
+  });
+
+  const bmY = 116;
+  let qx = 14;
+  userBookmarks.slice(0, 5).forEach((bm) => {
+    const bw = Math.min(145, Math.max(82, bm.label.length * 11 + 24));
+    ctx.fillStyle = '#0f213d';
+    ctx.fillRect(qx, bmY, bw, 34);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(bm.label, qx + bw / 2, bmY + 22);
+    btns.push({
+      x: qx, y: bmY, w: bw, h: 34,
+      action: () => { keyboardOpen = false; navigateTab(tab, bm.url, true, true); }
+    });
+    qx += bw + 7;
+  });
+
+  ctx.fillStyle = castTabToScreen ? '#2dd4bf' : '#1e293b';
+  ctx.fillRect(834, bmY, 232, 34);
+  ctx.fillStyle = castTabToScreen ? '#031524' : '#2dd4bf';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(castTabToScreen ? '● CASTING TAB TO SCREEN' : 'CAST TAB TO BIG SCREEN', 950, bmY + 22);
+  btns.push({
+    x: 834, y: bmY, w: 232, h: 34,
+    action: () => {
+      castTabToScreen = !castTabToScreen;
+      if (castTabToScreen) {
+        videoEl.pause();
+        screenMat.map = tex;
+        screenMat.needsUpdate = true;
+      } else {
+        screenMat.map = videoEl.src || videoEl.srcObject ? videoTex : idleTex;
+        screenMat.needsUpdate = true;
+      }
+      drawBrowserPanel();
+    }
+  });
+
+  // ROW 3.5: IN-VR REMOTE MEDIA & PHONE CONTROLLER BAR (Pause, Rewind, Forward, Cast)
+  const remY = 154;
+  ctx.fillStyle = '#0b1930';
+  ctx.fillRect(14, remY, 1052, 36);
+  ctx.strokeStyle = 'rgba(45, 212, 191, 0.35)';
+  ctx.strokeRect(14, remY, 1052, 36);
+
+  ctx.fillStyle = '#2dd4bf';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('VR REMOTE:', 26, remY + 23);
+
+  const remoteBtns = [
+    { label: '⏮ -15s', x: 132, w: 105, bg: '#1e293b', fg: '#38bdf8', fn: () => sendRemoteCommand('seek_rel', -15) },
+    { label: videoEl.paused ? '▶ PLAY' : '⏸ PAUSE', x: 245, w: 120, bg: '#0284c7', fg: '#ffffff', fn: () => sendRemoteCommand('toggle_play', 0) },
+    { label: '⏭ +15s', x: 373, w: 105, bg: '#1e293b', fg: '#38bdf8', fn: () => sendRemoteCommand('seek_rel', 15) },
+    { label: '↺ RESTART', x: 486, w: 115, bg: '#1e293b', fg: '#cbd5e1', fn: () => sendRemoteCommand('seek_abs', 0) },
+    { label: '📱 SEND URL TO PHONE', x: 610, w: 225, bg: '#4c1d95', fg: '#f3e8ff', fn: () => sendRemoteCommand('open_url', tab.url) },
+    { label: '📡 STREAM PHONE/TAB', x: 844, w: 214, bg: '#065f46', fg: '#6ee7b7', fn: () => startPhoneOrScreenBroadcast() }
+  ];
+
+  remoteBtns.forEach((rb) => {
+    ctx.fillStyle = rb.bg;
+    ctx.fillRect(rb.x, remY + 3, rb.w, 30);
+    ctx.fillStyle = rb.fg;
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(rb.label, rb.x + rb.w / 2, remY + 23);
+    btns.push({ x: rb.x, y: remY + 3, w: rb.w, h: 30, action: rb.fn });
+  });
+
+  const viewY = 196;
+  const viewH = keyboardOpen ? 206 : 462;
+  const viewW = 1004;
+
+  ctx.fillStyle = '#040914';
+  ctx.fillRect(14, viewY, viewW, viewH);
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+  ctx.strokeRect(14, viewY, viewW, viewH);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(16, viewY + 2, viewW - 4, viewH - 4);
+  ctx.clip();
+
+  let curY = viewY + 34 - tab.scrollOffset;
+  tab.blocks.forEach((blk) => {
+    if (blk.type === 'h1') {
+      if (curY + 32 > viewY && curY - 24 < viewY + viewH) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 22px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(blk.text, 30, curY);
+      }
+      curY += 36;
+    } else if (blk.type === 'p') {
+      if (curY + 24 > viewY && curY - 20 < viewY + viewH) {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '17px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(blk.text, 30, curY);
+      }
+      curY += 26;
+    } else if (blk.type === 'grid' && Array.isArray(blk.tiles)) {
+      const cols = 4;
+      const gap = 14;
+      const padX = 28;
+      const tileW = Math.floor((viewW - padX * 2 - gap * (cols - 1)) / cols);
+      const tileH = 104;
+      const rowsCount = Math.ceil(blk.tiles.length / cols);
+
+      blk.tiles.forEach((tile, idx) => {
+        const r = Math.floor(idx / cols);
+        const c = idx % cols;
+        const tx = padX + c * (tileW + gap);
+        const ty = curY - 14 + r * (tileH + gap);
+
+        if (ty + tileH > viewY && ty < viewY + viewH) {
+          // Tile Card Background
+          ctx.fillStyle = tile.bg || '#0f213d';
+          ctx.fillRect(tx, ty, tileW, tileH);
+
+          // Top Accent Bar
+          ctx.fillStyle = tile.accent || '#38bdf8';
+          ctx.fillRect(tx, ty, tileW, 6);
+
+          // Border
+          ctx.strokeStyle = tile.accent || 'rgba(56,189,248,0.5)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(tx, ty, tileW, tileH);
+
+          // App Title
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 20px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(tile.title, tx + tileW / 2, ty + 48);
+
+          // Subtitle / Domain
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = '13px monospace';
+          ctx.fillText(tile.sub || '', tx + tileW / 2, ty + 78);
+
+          const hitTop = Math.max(viewY, ty);
+          const hitBot = Math.min(viewY + viewH, ty + tileH);
+          if (hitBot > hitTop) {
+            btns.push({
+              x: tx, y: hitTop, w: tileW, h: hitBot - hitTop,
+              action: () => {
+                keyboardOpen = false;
+                if (tile.external) {
+                  launchStreamingSite(tab, tile.title.replace(/^[^a-zA-Z0-9]+/, '').trim(), tile.url);
+                } else {
+                  navigateTab(tab, tile.url, true, true);
+                }
+              }
+            });
+          }
+        }
+      });
+      curY += rowsCount * (tileH + gap) + 10;
+    } else if (blk.type === 'link') {
+      const cardH = 54;
+      const cardTop = curY - 20;
+      if (cardTop + cardH > viewY && cardTop < viewY + viewH) {
+        ctx.fillStyle = '#0d1f3a';
+        ctx.fillRect(28, cardTop, viewW - 32, cardH);
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
+        ctx.strokeRect(28, cardTop, viewW - 32, cardH);
+
+        ctx.fillStyle = '#2dd4bf';
+        ctx.font = 'bold 17px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(blk.text.slice(0, 74), 42, cardTop + 23);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '13px monospace';
+        ctx.fillText((blk.sub || blk.url).slice(0, 88), 42, cardTop + 43);
+
+        const hitTop = Math.max(viewY, cardTop);
+        const hitBot = Math.min(viewY + viewH, cardTop + cardH);
+        if (hitBot > hitTop) {
+          btns.push({
+            x: 28, y: hitTop, w: viewW - 32, h: hitBot - hitTop,
+            action: () => { keyboardOpen = false; navigateTab(tab, blk.url, true, true); }
+          });
+        }
+      }
+      curY += 64;
+    }
+  });
+  ctx.restore();
+
+  const scrollX = 1024;
+  const halfH = Math.floor((viewH - 8) / 2);
+
+  ctx.fillStyle = '#132847';
+  ctx.fillRect(scrollX, viewY, 42, halfH);
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = 'bold 20px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('▲', scrollX + 21, viewY + halfH / 2 + 7);
+  btns.push({
+    x: scrollX, y: viewY, w: 42, h: halfH,
+    action: () => { tab.scrollOffset = Math.max(0, tab.scrollOffset - 130); drawBrowserPanel(); }
+  });
+
+  ctx.fillStyle = '#132847';
+  ctx.fillRect(scrollX, viewY + halfH + 8, 42, halfH);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText('▼', scrollX + 21, viewY + halfH + 8 + halfH / 2 + 7);
+  btns.push({
+    x: scrollX, y: viewY + halfH + 8, w: 42, h: halfH,
+    action: () => { tab.scrollOffset += 130; drawBrowserPanel(); }
+  });
+
+  if (keyboardOpen) {
+    const kbY = 410;
+    ctx.fillStyle = '#091528';
+    ctx.fillRect(14, kbY, 1052, 248);
+    ctx.strokeStyle = '#f59e0b';
+    ctx.strokeRect(14, kbY, 1052, 248);
+
+    const rows = [
+      ['1','2','3','4','5','6','7','8','9','0','-','/','BKSP'],
+      ['q','w','e','r','t','y','u','i','o','p','?','=','CLR'],
+      ['SHIFT','a','s','d','f','g','h','j','k','l',':','.','https://'],
+      ['z','x','c','v','b','n','m','SPACE','.com','.org','GO']
+    ];
+
+    rows.forEach((row, rIdx) => {
+      const ky = kbY + 8 + rIdx * 58;
+      const kw = Math.floor((1036 - (row.length - 1) * 5) / row.length);
+      row.forEach((rawKey, kIdx) => {
+        const kx = 22 + kIdx * (kw + 5);
+        const label = (rawKey.length === 1 && shiftCaps) ? rawKey.toUpperCase() : rawKey;
+
+        ctx.fillStyle = rawKey === 'GO' ? '#2dd4bf'
+          : (rawKey === 'BKSP' || rawKey === 'CLR') ? '#7f1d1d'
+          : (rawKey === 'SHIFT' && shiftCaps) ? '#f59e0b'
+          : '#1e293b';
+        ctx.fillRect(kx, ky, kw, 50);
+
+        ctx.fillStyle = (rawKey === 'GO' || (rawKey === 'SHIFT' && shiftCaps)) ? '#031524' : '#f8fafc';
+        ctx.font = 'bold 16px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, kx + kw / 2, ky + 31);
+
+        btns.push({
+          x: kx, y: ky, w: kw, h: 50,
+          action: () => {
+            if (rawKey === 'BKSP') tab.inputBuffer = tab.inputBuffer.slice(0, -1);
+            else if (rawKey === 'CLR') tab.inputBuffer = '';
+            else if (rawKey === 'SHIFT') shiftCaps = !shiftCaps;
+            else if (rawKey === 'SPACE') tab.inputBuffer += ' ';
+            else if (rawKey === 'GO') {
+              keyboardOpen = false;
+              navigateTab(tab, tab.inputBuffer || 'about:home', true, true);
+              return;
+            } else {
+              tab.inputBuffer += label;
+            }
+            drawBrowserPanel();
+          }
+        });
+      });
+    });
+  }
+
+  tex.needsUpdate = true;
+}
+
+async function startScreenShare() {
+  const tab = getActiveTab();
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      tab.blocks = [
+        { type: 'h1', text: 'Screen Cast Unavailable on Mobile Browser' },
+        { type: 'p',  text: 'Mobile browsers do not expose getDisplayMedia(). Choose a direct MP4 stream below instead:' },
+        { type: 'link', text: '🎬  Big Buck Bunny (1080p MP4)', sub: 'Direct cinema stream', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4' }
+      ];
+      drawBrowserPanel();
+      return;
+    }
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    videoEl.src = '';
+    videoEl.srcObject = stream;
+    await videoEl.play();
+    castTabToScreen = false;
+    screenMat.map = videoTex;
+    screenMat.needsUpdate = true;
+    tab.title = 'Screen Cast';
+    tab.blocks = [{ type: 'h1', text: 'LIVE SCREEN CAST ACTIVE ON GIANT SCREEN' }];
+    drawBrowserPanel();
+  } catch (e) {
+    tab.blocks = [{ type: 'h1', text: 'Screen Cast Canceled' }, { type: 'p', text: e.message }];
+    drawBrowserPanel();
+  }
+}
+
+drawBrowserPanel();
+
+// ============================================================================
+// 8. MQTT PUBLIC SERVER BROWSER & MULTIPLAYER AVATAR SYNC (WSS)
+// ============================================================================
+const CLIENT_ID = 'hd_' + Math.random().toString(16).slice(2, 10);
+const TOPIC_PREFIX = 'horizondeck/v1/public/';
+let mqttClient = null;
+let currentRoomId = 'lobby-default';
+let isHost = false;
+const discoveredRooms = new Map();
+const remoteAvatars = new Map();
+
+const dotEl = document.getElementById('mqtt-dot');
+const statusEl = document.getElementById('mqtt-status');
+const roomListEl = document.getElementById('room-list');
+
+function createAvatarMesh(name, colorHex = 0x38bdf8) {
+  const group = new THREE.Group();
+  const head = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.24, 0.24),
+    new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35 })
+  );
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.20, 0.07, 0.04),
+    new THREE.MeshBasicMaterial({ color: 0xffffff })
+  );
+  visor.position.set(0, 0.02, -0.11);
+  head.add(visor);
+  group.add(head);
+
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = 'rgba(8,18,33,0.85)';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = 'bold 26px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(name, 128, 42);
+  const tag = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.55, 0.14),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true })
+  );
+  tag.position.set(0, 0.24, 0);
+  group.add(tag);
+
+  scene.add(group);
+  return group;
+}
+
+function drawLobbyPanel() {
+  const { ctx, tex, canvas } = lobbyPanel.userData;
+  const btns = [];
+  lobbyPanel.userData.buttons = btns;
+
+  ctx.fillStyle = '#081221';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#2dd4bf';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+
+  ctx.fillStyle = '#0f2542';
+  ctx.fillRect(12, 12, canvas.width - 24, 52);
+  ctx.fillStyle = '#2dd4bf';
+  ctx.font = 'bold 21px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('MQTT PUBLIC SERVER BROWSER', 24, 46);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '15px sans-serif';
+  ctx.fillText(`Room: ${currentRoomId} (${isHost ? 'HOST' : 'GUEST'})`, 24, 90);
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(24, 108, 210, 42);
+  ctx.fillStyle = '#031524';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('+ HOST NEW ROOM', 129, 135);
+  btns.push({
+    x: 24, y: 108, w: 210, h: 42,
+    action: () => hostRoom(document.getElementById('inp-room').value || 'VR Cinema')
+  });
+
+  // In-VR 3D Prop Upload & Stage Place buttons right inside the VR Deck!
+  ctx.fillStyle = '#7e22ce';
+  ctx.fillRect(246, 108, 196, 42);
+  ctx.fillStyle = '#faf5ff';
+  ctx.font = 'bold 15px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('⬆ UPLOAD .GLB', 344, 135);
+  btns.push({
+    x: 246, y: 108, w: 196, h: 42,
+    action: () => document.getElementById('inp-glb-file').click()
+  });
+
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(452, 108, 184, 42);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText('PROP -> STAGE', 544, 135);
+  btns.push({
+    x: 452, y: 108, w: 184, h: 42,
+    action: () => window._placeModelOnStage()
+  });
+
+  let ry = 168;
+  const now = Date.now();
+  const active = [...discoveredRooms.entries()].filter(([, r]) => now - r.ts < 15000);
+  if (active.length === 0) {
+    ctx.fillStyle = '#64748b';
+    ctx.font = '17px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('No public rooms yet — tap Host New Room!', 24, ry + 30);
+  } else {
+    active.slice(0, 5).forEach(([id, r]) => {
+      ctx.fillStyle = id === currentRoomId ? '#13315c' : '#0f1c30';
+      ctx.fillRect(24, ry, 612, 56);
+      ctx.strokeStyle = 'rgba(56,189,248,0.35)';
+      ctx.strokeRect(24, ry, 612, 56);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 17px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${r.name} [${r.host}]`, 36, ry + 35);
+
+      ctx.fillStyle = '#2dd4bf';
+      ctx.fillRect(512, ry + 10, 110, 36);
+      ctx.fillStyle = '#031524';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('JOIN', 567, ry + 34);
+
+      btns.push({ x: 512, y: ry + 10, w: 110, h: 36, action: () => joinRoom(id) });
+      ry += 66;
+    });
+  }
+
+  tex.needsUpdate = true;
+
+  if (active.length === 0) {
+    roomListEl.innerHTML = '<div class="room-item"><span>No external rooms detected yet — tap <strong>Host Room</strong> to publish yours to MQTT.</span></div>';
+  } else {
+    roomListEl.innerHTML = active.map(([id, r]) => `
+      <div class="room-item">
+        <span><strong>${r.name}</strong> • Host: ${r.host}</span>
+        <button class="btn btn-primary" onclick="window._joinRoom('${id}')">Join</button>
+      </div>
+    `).join('');
+  }
+}
+
+function connectMQTT(brokerUrl) {
+  if (typeof window.mqtt === 'undefined') {
+    statusEl.textContent = 'MQTT Standby (Offline/Loading)';
+    setTimeout(() => connectMQTT(brokerUrl), 1500);
+    return;
+  }
+  if (mqttClient) {
+    try { mqttClient.end(true); } catch {}
+  }
+  dotEl.classList.remove('online');
+  statusEl.textContent = 'MQTT Connecting...';
+
+  mqttClient = mqtt.connect(brokerUrl, {
+    clientId: CLIENT_ID,
+    keepalive: 30,
+    reconnectPeriod: 2500,
+    clean: true
+  });
+
+  mqttClient.on('connect', () => {
+    dotEl.classList.add('online');
+    statusEl.textContent = 'MQTT Online';
+    mqttClient.subscribe(TOPIC_PREFIX + 'rooms/+');
+    joinRoom(currentRoomId);
+  });
+
+  mqttClient.on('close', () => {
+    dotEl.classList.remove('online');
+    statusEl.textContent = 'MQTT Reconnecting...';
+  });
+
+  mqttClient.on('message', (topic, payload) => {
+    try {
+      const data = JSON.parse(payload.toString());
+      if (topic.startsWith(TOPIC_PREFIX + 'rooms/')) {
+        const rId = topic.split('/').pop();
+        discoveredRooms.set(rId, { ...data, ts: Date.now() });
+        drawLobbyPanel();
+      } else if (topic === `${TOPIC_PREFIX}room/${currentRoomId}/media`) {
+        if (data.sender !== CLIENT_ID) {
+          if (data.action === 'remote_cmd') {
+            applyRemoteMediaCommand(data.cmd, data.val, false);
+          } else if (data.url) {
+            if (data.action === 'sync') {
+              if (videoEl.src !== data.url && !videoEl.srcObject) {
+                playMovieOnScreen(data.url, false);
+              }
+              if (typeof data.time === 'number' && isFinite(videoEl.duration) && Math.abs(videoEl.currentTime - data.time) > 1.5) {
+                videoEl.currentTime = data.time;
+              }
+              if (data.paused) videoEl.pause(); else videoEl.play().catch(() => {});
+              drawBrowserPanel();
+            } else {
+              navigateTab(getActiveTab(), data.url, true, false);
+            }
+          }
+        }
+      } else if (topic.startsWith(`${TOPIC_PREFIX}room/${currentRoomId}/rtc/`)) {
+        if (data.sender !== CLIENT_ID) {
+          handleWebRTCSignal(data);
+        }
+      } else if (topic === `${TOPIC_PREFIX}room/${currentRoomId}/pose`) {
+        if (data.sender === CLIENT_ID) return;
+        let av = remoteAvatars.get(data.sender);
+        if (!av) {
+          av = createAvatarMesh(data.nick || 'Guest', 0x2dd4bf);
+          remoteAvatars.set(data.sender, av);
+        }
+        av.position.set(data.x, data.y, data.z);
+        av.rotation.y = data.ry;
+        av.userData.lastSeen = Date.now();
+      }
+    } catch {}
+  });
+}
+
+function hostRoom(roomTitle) {
+  const slug = roomTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'room';
+  const id = `${slug}-${CLIENT_ID.slice(-4)}`;
+  isHost = true;
+  joinRoom(id);
+  publishRoomHeartbeat();
+}
+
+function joinRoom(roomId) {
+  if (mqttClient && mqttClient.connected) {
+    mqttClient.unsubscribe(`${TOPIC_PREFIX}room/${currentRoomId}/#`);
+    currentRoomId = roomId;
+    mqttClient.subscribe(`${TOPIC_PREFIX}room/${currentRoomId}/media`);
+    mqttClient.subscribe(`${TOPIC_PREFIX}room/${currentRoomId}/pose`);
+    mqttClient.subscribe(`${TOPIC_PREFIX}room/${currentRoomId}/rtc/+`);
+    setTimeout(() => publishRtcSignal('all', { type: 'viewer_ready' }), 600);
+    mqttClient.subscribe(`${TOPIC_PREFIX}room/${currentRoomId}/rtc/+`);
+  } else {
+    currentRoomId = roomId;
+  }
+  remoteAvatars.forEach((av) => scene.remove(av));
+  remoteAvatars.clear();
+  drawLobbyPanel();
+}
+window._joinRoom = joinRoom;
+
+function publishRoomHeartbeat() {
+  if (!isHost || !mqttClient || !mqttClient.connected) return;
+  const nick = document.getElementById('inp-nick').value || 'Host';
+  const roomName = document.getElementById('inp-room').value || currentRoomId;
+  mqttClient.publish(
+    `${TOPIC_PREFIX}rooms/${currentRoomId}`,
+    JSON.stringify({ name: roomName, host: nick, url: getActiveTab().url }),
+    { retain: true }
+  );
+}
+
+function broadcastRoomMedia(mediaUrl) {
+  if (!mqttClient || !mqttClient.connected) return;
+  mqttClient.publish(
+    `${TOPIC_PREFIX}room/${currentRoomId}/media`,
+    JSON.stringify({ sender: CLIENT_ID, url: mediaUrl })
+  );
+  if (isHost) publishRoomHeartbeat();
+}
+
+setInterval(() => {
+  publishRoomHeartbeat();
+  drawLobbyPanel();
+  const now = Date.now();
+  remoteAvatars.forEach((av, id) => {
+    if (now - (av.userData.lastSeen || 0) > 10000) {
+      scene.remove(av);
+      remoteAvatars.delete(id);
+    }
+  });
+}, 4000);
+
+// ============================================================================
+// 9. PHONE GYROSCOPE, CARDBOARD STEREO VR & TOUCH WALKING
+// ============================================================================
+let gyroEnabled = false;
+let cardboardMode = false;
+let deviceOrient = { alpha: 0, beta: 90, gamma: 0 };
+let screenAngle = 0;
+
+const zee = new THREE.Vector3(0, 0, 1);
+const euler = new THREE.Euler();
+const q0 = new THREE.Quaternion();
+const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+
+function setObjectQuaternion(quaternion, alpha, beta, gamma, orient) {
+  euler.set(beta, alpha, -gamma, 'YXZ');
+  quaternion.setFromEuler(euler);
+  quaternion.multiply(q1);
+  quaternion.multiply(q0.setFromAxisAngle(zee, -orient));
+}
+
+window.addEventListener('deviceorientation', (e) => {
+  if (e.alpha !== null) {
+    deviceOrient.alpha = e.alpha;
+    deviceOrient.beta  = e.beta;
+    deviceOrient.gamma = e.gamma;
+  }
+});
+
+window.addEventListener('orientationchange', () => {
+  screenAngle = (window.orientation || 0);
+});
+
+async function requestGyroAccess() {
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    const perm = await DeviceOrientationEvent.requestPermission();
+    if (perm !== 'granted') throw new Error('Gyroscope permission denied');
+  }
+  gyroEnabled = true;
+  orbitControls.enabled = false;
+  document.getElementById('btn-gyro').textContent = 'Gyro: ON';
+  document.getElementById('btn-gyro').style.borderColor = '#2dd4bf';
+}
+
+document.getElementById('btn-gyro').addEventListener('click', async () => {
+  if (!gyroEnabled) {
+    try {
+      await requestGyroAccess();
+    } catch (err) {
+      alert('Gyroscope access blocked: ' + err.message);
+    }
+  } else {
+    gyroEnabled = false;
+    orbitControls.enabled = true;
+    document.getElementById('btn-gyro').textContent = 'Gyro: OFF';
+  }
+});
+
+const btnCardboard = document.getElementById('btn-cardboard');
+const cardboardHud = document.getElementById('cardboard-hud');
+
+btnCardboard.addEventListener('click', async () => {
+  try { await requestGyroAccess(); } catch {}
+  try {
+    if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+    if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape').catch(() => {});
+  } catch {}
+
+  cardboardMode = true;
+  document.getElementById('main-hud-top').style.display = 'none';
+  document.getElementById('main-hud-panel').style.display = 'none';
+  document.getElementById('mobile-stick-zone').style.display = 'none';
+  document.getElementById('live-iframe-modal').style.display = 'none';
+  gizmoBar.style.display = 'none';
+  cardboardHud.style.display = 'block';
+});
+
+document.getElementById('btn-exit-cb').addEventListener('click', (e) => {
+  e.stopPropagation();
+  cardboardMode = false;
+  cardboardHud.style.display = 'none';
+  document.getElementById('main-hud-top').style.display = 'flex';
+  document.getElementById('main-hud-panel').style.display = 'flex';
+  if (window.innerWidth < 900) document.getElementById('mobile-stick-zone').style.display = 'flex';
+  updateGizmoHUD();
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+});
+
+const stickZone = document.getElementById('mobile-stick-zone');
+const stickKnob = document.getElementById('mobile-stick-knob');
+let stickVec = { x: 0, y: 0 };
+let stickTouchId = null;
+
+stickZone.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  stickTouchId = t.identifier;
+  updateStick(t);
+}, { passive: false });
+
+stickZone.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === stickTouchId) updateStick(t);
+  }
+}, { passive: false });
+
+stickZone.addEventListener('touchend', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === stickTouchId) {
+      stickTouchId = null;
+      stickVec = { x: 0, y: 0 };
+      stickKnob.style.transform = 'translate(0px, 0px)';
+    }
+  }
+});
+
+function updateStick(touch) {
+  const rect = stickZone.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const maxR = rect.width * 0.36;
+  let dx = touch.clientX - cx;
+  let dy = touch.clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) {
+    dx = (dx / dist) * maxR;
+    dy = (dy / dist) * maxR;
+  }
+  stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  stickVec.x = dx / maxR;
+  stickVec.y = dy / maxR;
+}
+
+// ============================================================================
+// 10. QUEST 3S WEBXR CONTROLLERS, VR MODEL GRAB/MOVE, CLICK-TO-SIT & LOCOMOTION
+// ============================================================================
+const controllers = [];
+const raycaster = new THREE.Raycaster();
+const tempMatrix = new THREE.Matrix4();
+
+function buildController(index) {
+  const ctrl = renderer.xr.getController(index);
+  const laserGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0, -14)
+  ]);
+  const laser = new THREE.Line(laserGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 }));
+  ctrl.add(laser);
+
+  const tip = new THREE.Mesh(
+    new THREE.SphereGeometry(0.015, 10, 10),
+    new THREE.MeshBasicMaterial({ color: 0x2dd4bf })
+  );
+  ctrl.add(tip);
+
+  ctrl.addEventListener('selectstart', () => handleRayClick(ctrl));
+  // Quest 3S Squeeze (Grip) button grabs and moves the selected 3D model!
+  ctrl.addEventListener('squeezestart', () => {
+    tempMatrix.identity().extractRotation(ctrl.matrixWorld);
+    raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+    raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+    const hits = raycaster.intersectObjects(uploadedModelsGroup.children, true);
+    if (hits.length > 0 && hits[0].object.userData.uploadedPivot) {
+      const piv = hits[0].object.userData.uploadedPivot;
+      selectUploadedModel(piv);
+      ctrl.attach(piv);
+      ctrl.userData.grabbedPivot = piv;
+    }
+  });
+  ctrl.addEventListener('squeezeend', () => {
+    if (ctrl.userData.grabbedPivot) {
+      uploadedModelsGroup.attach(ctrl.userData.grabbedPivot);
+      ctrl.userData.grabbedPivot = null;
+      updateGizmoHUD();
+    }
+  });
+
+  playerRig.add(ctrl);
+  controllers.push(ctrl);
+}
+buildController(0);
+buildController(1);
+
+function triggerHitTest() {
+  // 1. Check UI Browser & Lobby Panels first (if visible)
+  if (personalDeckRig.visible) {
+    const uiHits = raycaster.intersectObjects(interactables, false);
+    if (uiHits.length > 0 && uiHits[0].uv) {
+      const { canvas, buttons } = uiHits[0].object.userData;
+      const px = uiHits[0].uv.x * canvas.width;
+      const py = (1 - uiHits[0].uv.y) * canvas.height;
+      for (const b of buttons) {
+        if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
+          b.action();
+          return true;
+        }
+      }
+    }
+  }
+
+  // 2. Check Uploaded 3D Models (clicking selects that model for repositioning)
+  const modelHits = raycaster.intersectObjects(uploadedModelsGroup.children, true);
+  if (modelHits.length > 0 && modelHits[0].object.userData.uploadedPivot) {
+    selectUploadedModel(modelHits[0].object.userData.uploadedPivot);
+    return true;
+  }
+
+  // 3. Check Theater Seats so pointing/tapping any seat sits you inside it!
+  const seatHits = raycaster.intersectObjects(seatMeshes, false);
+  if (seatHits.length > 0 && seatHits[0].object.userData.seat) {
+    sitInSeat(seatHits[0].object.userData.seat);
+    return true;
+  }
+
+  // 4. If an uploaded model is active and user clicks on a floor/stage surface, teleport the model there!
+  if (activeModelPivot && placementSurfaces.length > 0) {
+    const surfHits = raycaster.intersectObjects(placementSurfaces, false);
+    if (surfHits.length > 0) {
+      activeModelPivot.position.copy(surfHits[0].point);
+      updateGizmoHUD();
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function handleRayClick(originObj) {
+  tempMatrix.identity().extractRotation(originObj.matrixWorld);
+  raycaster.ray.origin.setFromMatrixPosition(originObj.matrixWorld);
+  raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+  triggerHitTest();
+}
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (renderer.xr.isPresenting) return;
+  if (cardboardMode) {
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    triggerHitTest();
+    return;
+  }
+  const ndc = new THREE.Vector2(
+    (e.clientX / window.innerWidth) * 2 - 1,
+    -(e.clientY / window.innerHeight) * 2 + 1
+  );
+  raycaster.setFromCamera(ndc, camera);
+  triggerHitTest();
+});
+
+renderer.domElement.addEventListener('wheel', (e) => {
+  if (!personalDeckRig.visible) return;
+  const tab = getActiveTab();
+  tab.scrollOffset = Math.max(0, tab.scrollOffset + e.deltaY * 0.4);
+  drawBrowserPanel();
+}, { passive: true });
+
+let snapCooldown = 0;
+function updateXRLocomotion(dt) {
+  const session = renderer.xr.getSession();
+  if (!session) return;
+
+  for (const source of session.inputSources) {
+    if (!source.gamepad) continue;
+    const axes = source.gamepad.axes;
+    const xAxis = axes[2] !== undefined ? axes[2] : (axes[0] || 0);
+    const yAxis = axes[3] !== undefined ? axes[3] : (axes[1] || 0);
+
+    if (source.handedness === 'left') {
+      if (Math.abs(xAxis) > 0.14 || Math.abs(yAxis) > 0.14) {
+        const xrCam = renderer.xr.getCamera();
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(xrCam.quaternion);
+        forward.y = 0;
+        forward.normalize();
+        const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+        playerRig.position.addScaledVector(forward, -yAxis * 2.8 * dt);
+        playerRig.position.addScaledVector(right, xAxis * 2.8 * dt);
+      }
+    } else if (source.handedness === 'right') {
+      // If holding a grabbed model with right grip, thumbstick scales/rotates the model!
+      const rightCtrl = controllers.find((c) => c.userData.grabbedPivot);
+      if (rightCtrl && rightCtrl.userData.grabbedPivot) {
+        if (Math.abs(yAxis) > 0.2) {
+          const piv = rightCtrl.userData.grabbedPivot;
+          const nextS = Math.max(0.15, Math.min(8.0, piv.scale.x * (1 - yAxis * dt * 1.4)));
+          piv.scale.setScalar(nextS);
+        }
+        if (Math.abs(xAxis) > 0.2) {
+          rightCtrl.userData.grabbedPivot.rotation.y -= xAxis * dt * 2.2;
+        }
+      } else {
+        if (Math.abs(yAxis) > 0.25 && personalDeckRig.visible) {
+          const tab = getActiveTab();
+          tab.scrollOffset = Math.max(0, tab.scrollOffset + yAxis * 340 * dt);
+          drawBrowserPanel();
+        }
+        if (snapCooldown <= 0 && Math.abs(xAxis) > 0.65) {
+          playerRig.rotation.y -= Math.sign(xAxis) * (Math.PI / 6);
+          snapCooldown = 0.28;
+        }
+      }
+    }
+  }
+  if (snapCooldown > 0) snapCooldown -= dt;
+}
+
+// ============================================================================
+// 11. DOM UI HOOKS (Room Variations, Cycle Seat, Toggle Deck, Lights, WebXR)
+// ============================================================================
+document.getElementById('sel-theme').addEventListener('change', (e) => {
+  buildTheaterTheme(e.target.value);
+});
+
+document.getElementById('btn-next-seat').addEventListener('click', () => {
+  if (allSeatSpots.length === 0) return;
+  const curIdx = currentSeatObj ? allSeatSpots.indexOf(currentSeatObj) : 0;
+  const nextSpot = allSeatSpots[(curIdx + 1) % allSeatSpots.length];
+  sitInSeat(nextSpot);
+});
+
+const btnToggleDeck = document.getElementById('btn-toggle-deck');
+btnToggleDeck.addEventListener('click', () => {
+  personalDeckRig.visible = !personalDeckRig.visible;
+  btnToggleDeck.textContent = personalDeckRig.visible ? 'Deck: ON' : 'Deck: HIDDEN';
+});
+
+let houseLightsBright = false;
+const btnHouseLights = document.getElementById('btn-house-lights');
+btnHouseLights.addEventListener('click', () => {
+  houseLightsBright = !houseLightsBright;
+  houseAmbient.intensity = houseLightsBright ? 1.35 : 0.55;
+  houseSpot1.intensity = houseLightsBright ? 3.2 : 1.2;
+  houseSpot2.intensity = houseLightsBright ? 3.2 : 1.2;
+  btnHouseLights.textContent = houseLightsBright ? 'Lights: ON' : 'Lights: DIM';
+});
+
+const iframeModal = document.getElementById('live-iframe-modal');
+const iframeEl = document.getElementById('live-iframe');
+const iframeInp = document.getElementById('inp-iframe-url');
+
+document.getElementById('btn-live-frame').addEventListener('click', () => {
+  const isOpen = iframeModal.style.display === 'flex';
+  if (isOpen) {
+    iframeModal.style.display = 'none';
+  } else {
+    const curUrl = getActiveTab().url.startsWith('http') ? getActiveTab().url : 'https://en.m.wikipedia.org/wiki/Virtual_reality';
+    iframeInp.value = curUrl;
+    iframeEl.src = curUrl;
+    iframeModal.style.display = 'flex';
+  }
+});
+
+document.getElementById('btn-iframe-go').addEventListener('click', () => {
+  let u = iframeInp.value.trim();
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  iframeEl.src = u;
+});
+
+document.getElementById('btn-iframe-close').addEventListener('click', () => {
+  iframeModal.style.display = 'none';
+});
+
+let passthroughOn = false;
+const btnPassthrough = document.getElementById('btn-passthrough');
+btnPassthrough.addEventListener('click', () => {
+  passthroughOn = !passthroughOn;
+  theaterEnv.visible = !passthroughOn;
+  scene.background = passthroughOn ? null : new THREE.Color(0x03050a);
+  scene.fog = passthroughOn ? null : new THREE.FogExp2(0x040710, 0.011);
+  btnPassthrough.textContent = passthroughOn ? 'Passthrough: ON' : 'Passthrough: OFF';
+});
+
+document.getElementById('btn-host').addEventListener('click', () => {
+  hostRoom(document.getElementById('inp-room').value || 'VR Cinema');
+});
+
+function playMovieOnScreen(url, broadcast = true) {
+  const clean = (url || '').trim();
+  if (!clean) return;
+  castTabToScreen = false;
+  videoEl.srcObject = null;
+  videoEl.src = clean;
+  videoEl.play().then(() => {
+    screenMat.map = videoTex;
+    screenMat.needsUpdate = true;
+  }).catch(() => {
+    drawIdleScreen('TAP SCREEN TO START MOVIE', clean);
+    idleTex.needsUpdate = true;
+  });
+  if (broadcast && mqttClient && mqttClient.connected) {
+    mqttClient.publish(
+      `${TOPIC_PREFIX}room/${currentRoomId}/media`,
+      JSON.stringify({ sender: CLIENT_ID, url: clean, action: 'load', time: 0, paused: false })
+    );
+  }
+}
+
+document.getElementById('btn-load-movie').addEventListener('click', () => {
+  playMovieOnScreen(document.getElementById('inp-movie-url').value, true);
+});
+
+document.getElementById('btn-sync-toggle').addEventListener('click', () => {
+  let nextPaused = false;
+  if (videoEl.paused) {
+    videoEl.play().catch(() => {});
+    nextPaused = false;
+  } else {
+    videoEl.pause();
+    nextPaused = true;
+  }
+  if (mqttClient && mqttClient.connected) {
+    mqttClient.publish(
+      `${TOPIC_PREFIX}room/${currentRoomId}/media`,
+      JSON.stringify({
+        sender: CLIENT_ID,
+        url: videoEl.currentSrc || document.getElementById('inp-movie-url').value,
+        action: 'sync',
+        time: +videoEl.currentTime.toFixed(2),
+        paused: nextPaused
+      })
+    );
+  }
+});
+
+function formatTimeMMSS(sec) {
+  if (!isFinite(sec) || sec < 0) return '00:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+const seekSlider = document.getElementById('movie-seek-slider');
+const timeLabel = document.getElementById('movie-time-label');
+let isScrubbing = false;
+
+seekSlider.addEventListener('pointerdown', () => { isScrubbing = true; });
+seekSlider.addEventListener('pointerup', () => {
+  isScrubbing = false;
+  if (isFinite(videoEl.duration) && videoEl.duration > 0) {
+    videoEl.currentTime = (Number(seekSlider.value) / 1000) * videoEl.duration;
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(
+        `${TOPIC_PREFIX}room/${currentRoomId}/media`,
+        JSON.stringify({
+          sender: CLIENT_ID,
+          url: videoEl.currentSrc || document.getElementById('inp-movie-url').value,
+          action: 'sync',
+          time: +videoEl.currentTime.toFixed(2),
+          paused: videoEl.paused
+        })
+      );
+    }
+  }
+});
+
+// Sit Next to Host button: finds closest seat to any remote avatar in the room
+document.getElementById('btn-sit-host').addEventListener('click', () => {
+  if (allSeatSpots.length === 0) return;
+  const avatars = [...remoteAvatars.values()];
+  if (avatars.length === 0) {
+    // Sit in center VIP seat if alone
+    sitInSeat(allSeatSpots[Math.floor(allSeatSpots.length * 0.25)]);
+    return;
+  }
+  const hostPos = avatars[0].position;
+  let bestSeat = null;
+  let bestDist = Infinity;
+  for (const s of allSeatSpots) {
+    const d = Math.hypot(s.x - hostPos.x, s.z - hostPos.z);
+    // Avoid sitting on top of the exact same seat (d > 0.45m)
+    if (d > 0.45 && d < bestDist) {
+      bestDist = d;
+      bestSeat = s;
+    }
+  }
+  if (bestSeat) sitInSeat(bestSeat);
+});
+
+const inpLocalVideo = document.getElementById('inp-local-video');
+document.getElementById('btn-pick-video').addEventListener('click', () => inpLocalVideo.click());
+inpLocalVideo.addEventListener('change', (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const objUrl = URL.createObjectURL(f);
+  document.getElementById('inp-movie-url').value = f.name;
+  castTabToScreen = false;
+  videoEl.srcObject = null;
+  videoEl.src = objUrl;
+  videoEl.play().then(() => {
+    screenMat.map = videoTex;
+    screenMat.needsUpdate = true;
+    if (typeof videoEl.captureStream === 'function' && mqttClient && mqttClient.connected) {
+      localBroadcastStream = videoEl.captureStream();
+      publishRtcSignal('all', { type: 'broadcaster_ready' });
+      remoteAvatars.forEach((_, peerId) => createPeerForViewer(peerId));
+    }
+  }).catch(() => {});
+  inpLocalVideo.value = '';
+});
+
+document.getElementById('btn-reconnect').addEventListener('click', () => {
+  connectMQTT(document.getElementById('sel-broker').value);
+});
+
+const btnVR = document.getElementById('btn-enter-vr');
+btnVR.addEventListener('click', async () => {
+  if (!navigator.xr) {
+    btnCardboard.click();
+    return;
+  }
+  try {
+    const mode = passthroughOn ? 'immersive-ar' : 'immersive-vr';
+    const xrOpts = {
+      requiredFeatures: ['local-floor'],
+      optionalFeatures: ['hand-tracking', 'dom-overlay']
+    };
+    if (mode === 'immersive-ar') {
+      xrOpts.domOverlay = { root: document.getElementById('xr-dom-overlay') };
+    }
+    const session = await navigator.xr.requestSession(mode, xrOpts);
+    await renderer.xr.setSession(session);
+  } catch {
+    try {
+      const session = await navigator.xr.requestSession('immersive-vr', {
+        requiredFeatures: ['local-floor']
+      });
+      await renderer.xr.setSession(session);
+    } catch {
+      btnCardboard.click();
+    }
+  }
+});
+
+// ============================================================================
+
+// ============================================================================
+// 11B. BIDIRECTIONAL VR REMOTE & WEBRTC PHONE/SCREEN STREAM PASSTHROUGH
+// ============================================================================
+function applyRemoteMediaCommand(cmd, val, rebroadcast = false) {
+  const seatInd = document.getElementById('seat-indicator');
+  if (!rebroadcast && seatInd) {
+    const labelMap = {
+      toggle_play: 'VR Remote: Play/Pause',
+      seek_rel: `VR Remote: Seek ${val > 0 ? '+' : ''}${val}s`,
+      seek_abs: 'VR Remote: Restart',
+      open_url: `VR Remote: Opened ${val}`
+    };
+    seatInd.textContent = labelMap[cmd] || `VR Remote: ${cmd}`;
+  }
+  if (cmd === 'toggle_play') {
+    if (videoEl.paused) videoEl.play().catch(() => {}); else videoEl.pause();
+  } else if (cmd === 'seek_rel') {
+    videoEl.currentTime = Math.max(0, Math.min(videoEl.duration || 99999, (videoEl.currentTime || 0) + Number(val || 0)));
+  } else if (cmd === 'seek_abs') {
+    videoEl.currentTime = Math.max(0, Number(val || 0));
+  } else if (cmd === 'open_url' && typeof val === 'string' && val.startsWith('http')) {
+    const iframeModal = document.getElementById('live-iframe-modal');
+    const iframeEl = document.getElementById('live-iframe');
+    const iframeInp = document.getElementById('inp-iframe-url');
+    if (iframeModal && iframeEl && iframeInp && !renderer.xr.isPresenting) {
+      iframeInp.value = val;
+      iframeEl.src = val;
+      iframeModal.style.display = 'flex';
+    }
+    navigateTab(getActiveTab(), val, true, false);
+  }
+  drawBrowserPanel();
+  if (rebroadcast && mqttClient && mqttClient.connected) {
+    mqttClient.publish(
+      `${TOPIC_PREFIX}room/${currentRoomId}/media`,
+      JSON.stringify({ sender: CLIENT_ID, action: 'remote_cmd', cmd, val })
+    );
+  }
+}
+
+function sendRemoteCommand(cmd, val) {
+  // Executes locally AND sends over MQTT so the connected phone browser/player pauses, rewinds, or loads URLs!
+  applyRemoteMediaCommand(cmd, val, true);
+}
+
+const rtcPeers = new Map();
+let localBroadcastStream = null;
+const rtcConfig = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+  ]
+};
+
+function publishRtcSignal(targetId, payloadObj) {
+  if (!mqttClient || !mqttClient.connected) return;
+  mqttClient.publish(
+    `${TOPIC_PREFIX}room/${currentRoomId}/rtc/${targetId}`,
+    JSON.stringify({ sender: CLIENT_ID, target: targetId, ...payloadObj })
+  );
+}
+
+async function createPeerForViewer(viewerId) {
+  if (rtcPeers.has(viewerId)) {
+    try { rtcPeers.get(viewerId).close(); } catch {}
+  }
+  const pc = new RTCPeerConnection(rtcConfig);
+  rtcPeers.set(viewerId, pc);
+
+  if (localBroadcastStream) {
+    localBroadcastStream.getTracks().forEach((track) => pc.addTrack(track, localBroadcastStream));
+  }
+
+  pc.onicecandidate = (e) => {
+    if (e.candidate) publishRtcSignal(viewerId, { type: 'ice', candidate: e.candidate });
+  };
+
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  publishRtcSignal(viewerId, { type: 'offer', sdp: offer });
+}
+
+async function handleWebRTCSignal(msg) {
+  if (msg.target && msg.target !== CLIENT_ID && msg.target !== 'all') return;
+
+  if (msg.type === 'viewer_ready' && localBroadcastStream) {
+    await createPeerForViewer(msg.sender);
+    return;
+  }
+
+  let pc = rtcPeers.get(msg.sender);
+  if (msg.type === 'offer') {
+    if (pc) { try { pc.close(); } catch {} }
+    pc = new RTCPeerConnection(rtcConfig);
+    rtcPeers.set(msg.sender, pc);
+
+    pc.ontrack = (e) => {
+      if (e.streams && e.streams[0]) {
+        castTabToScreen = false;
+        videoEl.src = '';
+        videoEl.srcObject = e.streams[0];
+        videoEl.play().then(() => {
+          screenMat.map = videoTex;
+          screenMat.needsUpdate = true;
+          drawBrowserPanel();
+        }).catch(() => {});
+      }
+    };
+
+    pc.onicecandidate = (e) => {
+      if (e.candidate) publishRtcSignal(msg.sender, { type: 'ice', candidate: e.candidate });
+    };
+
+    await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    publishRtcSignal(msg.sender, { type: 'answer', sdp: answer });
+  } else if (msg.type === 'answer' && pc) {
+    await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+  } else if (msg.type === 'ice' && pc && msg.candidate) {
+    try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch {}
+  }
+}
+
+async function startPhoneOrScreenBroadcast() {
+  try {
+    // 1. Desktop / Browsers supporting getDisplayMedia: Capture live screen or streaming tab with audio
+    if (navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function') {
+      localBroadcastStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    }
+    // 2. Mobile Browsers (Android Chrome lacks getDisplayMedia): Stream live camera/mirror feed or active video element over WebRTC!
+    else if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
+      const useCam = confirm(
+        'Android Chrome blocks direct screen capture (getDisplayMedia) on web pages.\n\n' +
+        'Tap OK to stream a live camera/screen-mirror feed over WebRTC to Quest 3S,\n' +
+        'or tap CANCEL to broadcast the current video/stream URL in your room instead.'
+      );
+      if (useCam) {
+        localBroadcastStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: true
+        });
+      } else {
+        const curUrl = (videoEl && videoEl.currentSrc) || document.getElementById('inp-movie-url').value || getActiveTab().url;
+        playMovieOnScreen(curUrl, true);
+        alert('Sent current stream URL to the room! Use the VR REMOTE bar (Pause, -15s, +15s, Play) to control playback.');
+        return;
+      }
+    } else {
+      const curUrl = (videoEl && videoEl.currentSrc) || document.getElementById('inp-movie-url').value || getActiveTab().url;
+      playMovieOnScreen(curUrl, true);
+      return;
+    }
+
+    castTabToScreen = false;
+    videoEl.src = '';
+    videoEl.srcObject = localBroadcastStream;
+    await videoEl.play().catch(() => {});
+    screenMat.map = videoTex;
+    screenMat.needsUpdate = true;
+    drawBrowserPanel();
+
+    publishRtcSignal('all', { type: 'broadcaster_ready' });
+    remoteAvatars.forEach((_, peerId) => createPeerForViewer(peerId));
+  } catch (err) {
+    alert('Screen stream passthrough notice: ' + err.message);
+  }
+}
+
+document.getElementById('btn-webrtc-cast').addEventListener('click', () => {
+  startPhoneOrScreenBroadcast();
+});
+
+// 12. MAIN RENDER LOOP
+// ============================================================================
+const clock = new THREE.Clock();
+let poseTimer = 0;
+let dslTimer = 0;
+const worldHeadPos = new THREE.Vector3();
+const worldHeadQuat = new THREE.Quaternion();
+const worldHeadEuler = new THREE.Euler();
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (renderer.xr.isPresenting) {
+    updateXRLocomotion(dt);
+  } else {
+    if (gyroEnabled) {
+      const alpha = THREE.MathUtils.degToRad(deviceOrient.alpha || 0);
+      const beta  = THREE.MathUtils.degToRad(deviceOrient.beta || 90);
+      const gamma = THREE.MathUtils.degToRad(deviceOrient.gamma || 0);
+      const orient = THREE.MathUtils.degToRad(screenAngle || 0);
+      setObjectQuaternion(camera.quaternion, alpha, beta, gamma, orient);
+    } else {
+      orbitControls.update();
+    }
+
+    if (Math.abs(stickVec.x) > 0.08 || Math.abs(stickVec.y) > 0.08) {
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      forward.y = 0;
+      forward.normalize();
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+      playerRig.position.addScaledVector(forward, -stickVec.y * 2.6 * dt);
+      playerRig.position.addScaledVector(right, stickVec.x * 2.6 * dt);
+    }
+  }
+
+  dslTimer += dt;
+  if (dslTimer >= 0.08) {
+    dslTimer = 0;
+    updateDynamicScreenLighting();
+  }
+
+  const nowSec = performance.now() * 0.001;
+  for (let i = 0; i < animatedEnvProps.length; i++) {
+    const p = animatedEnvProps[i];
+    if (p.type === 'bob') {
+      p.mesh.position.y = p.baseY + Math.sin(nowSec * 1.8 + p.phase) * 0.18;
+    } else if (p.type === 'flicker') {
+      const s = 0.88 + 0.24 * Math.sin(nowSec * 11.0 + p.phase) * Math.cos(nowSec * 7.3 + p.phase);
+      p.mesh.scale.set(1.0, s, 1.0);
+    } else if (p.type === 'spin') {
+      p.mesh.rotation.y = nowSec * p.speed;
+    }
+  }
+
+  if (!isScrubbing && isFinite(videoEl.duration) && videoEl.duration > 0) {
+    seekSlider.value = Math.round((videoEl.currentTime / videoEl.duration) * 1000);
+    timeLabel.textContent = `${formatTimeMMSS(videoEl.currentTime)} / ${formatTimeMMSS(videoEl.duration)}`;
+  }
+
+  poseTimer += dt;
+  if (poseTimer >= 0.2 && mqttClient && mqttClient.connected) {
+    poseTimer = 0;
+    const activeCam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+    activeCam.getWorldPosition(worldHeadPos);
+    activeCam.getWorldQuaternion(worldHeadQuat);
+    worldHeadEuler.setFromQuaternion(worldHeadQuat, 'YXZ');
+
+    mqttClient.publish(
+      `${TOPIC_PREFIX}room/${currentRoomId}/pose`,
+      JSON.stringify({
+        sender: CLIENT_ID,
+        nick: document.getElementById('inp-nick').value || 'Viewer',
+        x: +worldHeadPos.x.toFixed(2),
+        y: +worldHeadPos.y.toFixed(2),
+        z: +worldHeadPos.z.toFixed(2),
+        ry: +worldHeadEuler.y.toFixed(2)
+      })
+    );
+  }
+
+  if (cardboardMode && !renderer.xr.isPresenting) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    camera.updateMatrixWorld();
+    stereoCamera.aspect = 0.5;
+    stereoCamera.update(camera);
+
+    renderer.setScissorTest(true);
+    renderer.setScissor(0, 0, w / 2, h);
+    renderer.setViewport(0, 0, w / 2, h);
+    renderer.render(scene, stereoCamera.cameraL);
+
+    renderer.setScissor(w / 2, 0, w / 2, h);
+    renderer.setViewport(w / 2, 0, w / 2, h);
+    renderer.render(scene, stereoCamera.cameraR);
+    renderer.setScissorTest(false);
+  } else {
+    renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+    renderer.render(scene, camera);
+  }
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+navigateTab(tabs[2], tabs[2].url, false, false);
+connectMQTT(document.getElementById('sel-broker').value);
+</script>
+</body>
+</html>
